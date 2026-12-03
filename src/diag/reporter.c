@@ -1,10 +1,11 @@
-#include "diag/reporter.h"
+#include <math.h>
+
 #include "core/collection/vec.h"
 #include "core/string/string.h"
+#include "diag/reporter.h"
 #include "utils/drop.h"
 #include "utils/file.h"
 #include "utils/text.h"
-#include <math.h>
 
 void cli_reporter_new(cli_reporter_t *reporter, diag_ctx_t const *dctx,
                       program_t *program)
@@ -65,14 +66,11 @@ static void highlight_message(string_t *new_msg, char const *color,
     new_msg->data[new_msg->len] = '\0';
 }
 
-void snippet_print(string_t *src, span_t span, char const *color)
+void snippet_print_with(vec(string_slice_t) * lines, pos_range_t range,
+                        char const *color)
 {
-    drop(vec_free(string_slice_t)) vec(string_slice_t) lines;
-    string_slice_lines(to_slice(src), &lines);
-    pos_range_t range = span_to_pos_range_with(span, &lines);
-
     slice(string_slice_t) snippet = view(string_slice_t)(
-        &lines, range.from.row - 1, (range.to.row - range.from.row) + 1);
+        lines, range.from.row - 1, (range.to.row - range.from.row) + 1);
 
     uint32_t digit_n = (uint32_t)log10(range.to.row) + 1;
     drop(string_free) string_t pointer;
@@ -95,6 +93,15 @@ void snippet_print(string_t *src, span_t span, char const *color)
     }
 }
 
+void snippet_print(string_t *src, span_t span, char const *color)
+{
+    drop(vec_free(string_slice_t)) vec(string_slice_t) lines;
+    string_slice_lines(to_slice(src), &lines);
+    pos_range_t range = span_to_pos_range_with(span, &lines);
+
+    snippet_print_with(&lines, range, color);
+}
+
 void cli_reporter_report(cli_reporter_t *reporter)
 {
     drop(string_free) string_t cwd;
@@ -114,13 +121,17 @@ void cli_reporter_report(cli_reporter_t *reporter)
         drop(string_free) string_t highlighted;
         highlight_message(&highlighted, color, to_slice(&diag->message));
 
-        println("%s%s:%u:%u:%s %s: %s", rgb_fg("", "75;75;75"), sliced.data, 0,
-                0, RESET,
+        drop(vec_free(string_slice_t)) vec(string_slice_t) lines;
+        string_slice_lines(to_slice(&reporter->program->src), &lines);
+        pos_range_t range = span_to_pos_range_with(diag->span, &lines);
+
+        println("%s%s:%u:%u:%s %s: %s", rgb_fg("", "75;75;75"), sliced.data,
+                range.from.row, range.from.col, RESET,
                 diag->severity == DIAG_ERROR ? RED "error" RESET
                                              : YELLOW "warning" RESET,
                 highlighted.data);
 
-        snippet_print(&reporter->program->src, diag->span, color);
+        snippet_print_with(&lines, range, color);
 
         vec_for_each(diag_detail_t, det, diag->details, {
             char const *det_color = color_of_detail(det->kind);
