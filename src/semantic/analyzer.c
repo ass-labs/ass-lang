@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "ast/block.h"
+#include "core/diagnostic.h"
 #include "semantic/analyzer.h"
 #include "utils/control.h"
 

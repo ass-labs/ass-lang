@@ -1,1 +1,11 @@
-let wnum x = 123
+wnum rand = 1
+
+write("Guess the number (between 1-50): ")
+let wnum guess
+read(guess)
+
+if (guess) {
+    write("You guessed it!\n")
+} else {
+    write("You were incorrect")
+}

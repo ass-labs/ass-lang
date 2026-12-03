@@ -1,7 +1,9 @@
+#include <stdarg.h>
 #include <stdint.h>
 #include <string.h>
 
 #include "core/collection/vec.h"
+#include "core/diagnostic.h"
 #include "lexical/analyzer.h"
 #include "lexical/dfa.h"
 #include "lexical/token.h"
@@ -13,12 +15,17 @@ void lexer_new(lexer_t *lexer, char const *file_path, string_slice_t src)
     lexer->src = src;
     lexer->offset = 0;
     lexer->row = lexer->col = 1;
-    lexer->err_count = 0;
+
+    diag_list_new(&lexer->diags, file_path);
 
     vec_new(token_t)(&lexer->tokens, NULL, 64);
 }
 
-void lexer_free(lexer_t *lexer) { vec_free(token_t)(&lexer->tokens); }
+void lexer_free(lexer_t *lexer)
+{
+    diag_list_free(&lexer->diags);
+    vec_free(token_t)(&lexer->tokens);
+}
 
 bool lexer_eof(lexer_t *lexer) { return lexer->offset >= lexer->src.n; }
 
@@ -117,10 +124,10 @@ void lexer_analyze(lexer_t *lexer)
             char const *nl = memchr(start, '\n', len);
             size_t shown = nl != NULL ? (size_t)(nl - start) : len;
 
-            eprintln("%s:%zu:%zu: error: %s: `%.*s`", lexer->file_path,
-                     lexer->row, lexer->col, reason, (int)shown, start);
-            ++lexer->err_count;
-        }
+            diag_report(&lexer->diags, DIAG_ERROR, lexer->row, lexer->col,
+                       "error: %s: `%.*s`", reason, (int)shown, start);
+
+            }
 
         tok.lexeme = as_slicen(lexer->src.data + lexer->offset, len);
         if (tok.kind != TOK_WHITESPACE)

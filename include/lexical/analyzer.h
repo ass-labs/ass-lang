@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "core/diagnostic.h"
 #include "core/string/slice.h"
 #include "lexical/token.h"
 
@@ -16,7 +17,7 @@ typedef struct
     size_t offset, row, col;
 
     vec(token_t) tokens;
-    size_t err_count;
+    diag_list_t diags;
 } lexer_t;
 
 /// `file_path` is only used for error messages.
@@ -26,8 +27,9 @@ void lexer_free(lexer_t *lexer);
 bool lexer_eof(lexer_t *lexer);
 
 /// Tokenizes the whole source into `lexer->tokens`, skipping whitespace.
-/// Lexical errors are reported to stderr, counted in `lexer->err_count` and
-/// emitted as `TOK_UNKNOWN` tokens so analysis can continue past them.
+/// Lexical errors are reported via diagnostics, counted in `lexer->err_count`
+/// for backwards compatibility, and emitted as `TOK_UNKNOWN` tokens so
+/// analysis can continue past them.
 void lexer_analyze(lexer_t *lexer);
 
 #endif

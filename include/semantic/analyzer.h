@@ -6,7 +6,7 @@
 
 #include "ast/program.h"
 #include "core/collection/vec.h"
-#include "semantic/diagnostic.h"
+#include "core/diagnostic.h"
 #include "semantic/types.h"
 
 /// A declared variable, alive while its scope is being analyzed.

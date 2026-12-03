@@ -1,5 +1,5 @@
-#ifndef __SEMANTIC_DIAGNOSTIC_H__
-#define __SEMANTIC_DIAGNOSTIC_H__
+#ifndef __CORE_DIAGNOSTIC_H__
+#define __CORE_DIAGNOSTIC_H__
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -51,6 +51,10 @@ diag_report(diag_list_t *list, diag_severity_t severity, uint32_t row,
 
 __attribute__((format(printf, 4, 5))) void
 diag_note(diag_t *diag, uint32_t row, uint32_t col, char const *fmt, ...);
+
+/// Prints the snippet of the diagnostic
+void diag_snippet_print(char const *file, uint32_t row, uint32_t col,
+                        char const *msg);
 
 /// Prints the diagnostics sorted by position.
 void diag_list_print(diag_list_t *list, FILE *out);

@@ -268,71 +268,62 @@ size_t lr_state_count(void)
 /// stack `states`. SLR tables reduce on the whole FOLLOW set of a nonterminal,
 /// so a terminal with an action in the top state may still fail after a few
 /// reductions; this filters them out of the "expected" list of errors.
-static bool can_shift(vec(size_t) const *states, gsym_t term)
-{
-    static size_t stack[4096];
-    if (states->len > sizeof(stack) / sizeof(stack[0]))
-        return ACTION[states->data[states->len - 1]][term] != 0;
+// static bool can_shift(vec(size_t) const *states, gsym_t term)
+// {
+//     static size_t stack[4096];
+//     if (states->len > sizeof(stack) / sizeof(stack[0]))
+//         return ACTION[states->data[states->len - 1]][term] != 0;
 
-    memcpy(stack, states->data, states->len * sizeof(size_t));
-    size_t len = states->len;
+//     memcpy(stack, states->data, states->len * sizeof(size_t));
+//     size_t len = states->len;
 
-    loop
-    {
-        action_t action = ACTION[stack[len - 1]][term];
-        if (action == 0)
-            return false;
-        if (action > 0)
-            return true;
+//     loop
+//     {
+//         action_t action = ACTION[stack[len - 1]][term];
+//         if (action == 0)
+//             return false;
+//         if (action > 0)
+//             return true;
 
-        production_t const *prod = &PRODUCTIONS[-action - 1];
-        len -= prod->len;
-        stack[len] = (size_t)GOTO[stack[len - 1]][nt_idx(prod->lhs)];
-        ++len;
-    }
-}
+//         production_t const *prod = &PRODUCTIONS[-action - 1];
+//         len -= prod->len;
+//         stack[len] = (size_t)GOTO[stack[len - 1]][nt_idx(prod->lhs)];
+//         ++len;
+//     }
+// }
 
-static void syntax_error(char const *file_path, vec(size_t) const *states,
-                         token_t const *tok)
-{
-    char expected[1024] = "", desc[64];
-    size_t len = 0, count = 0, total = 0;
+// static void syntax_error(void *states, token_t const *tok)
+// {
+//     (void)tok;
+//     char expected[1024] = "", desc[64];
+//     size_t len = 0, count = 0, total = 0;
 
-    bool valid[N_TERMINALS];
-    for (gsym_t t = 0; t < N_TERMINALS; ++t)
-        total += valid[t] = can_shift(states, t);
+//     bool valid[N_TERMINALS];
+//     for (gsym_t t = 0; t < N_TERMINALS; ++t)
+//         total += valid[t] = can_shift(states, t);
 
-    for (gsym_t t = 0; t < N_TERMINALS; ++t)
-    {
-        if (!valid[t])
-            continue;
+//     for (gsym_t t = 0; t < N_TERMINALS; ++t)
+//     {
+//         if (!valid[t])
+//             continue;
 
-        terminal_desc(desc, sizeof(desc), t);
-        char const *sep = count == 0           ? ""
-                          : count + 1 == total ? " or "
-                                               : ", ";
-        len += snprintf(expected + len, sizeof(expected) - len, "%s%s", sep,
-                        desc);
-        ++count;
-
-        if (len >= sizeof(expected))
-            break;
-    }
-
-    if (tok->kind == TOK_EOF)
-        eprintln("%s:%u:%u: syntax error (LR): expected %s, found end of file",
-                 file_path, tok->row, tok->col, expected);
-    else
-        eprintln("%s:%u:%u: syntax error (LR): expected %s, found `" slice_fmt
-                 "`",
-                 file_path, tok->row, tok->col, expected, use(tok->lexeme));
-}
+//         terminal_desc(desc, sizeof(desc), t);
+//         char const *sep = count == 0 ? "" : count + 1 == total ? " or " : ",
+//         "; len +=
+//             snprintf(expected + len, sizeof(expected) - len, "%s%s", sep,
+//             desc);
+//         ++count;
+//     }
+// }
 
 bool lr_parse(parse_tree_t *tree, char const *file_path,
               token_t const *const *toks, size_t n)
 {
     (void)n;
     lr_build();
+
+    diag_list_t diags;
+    diag_list_new(&diags, file_path);
 
     vec(size_t) states;
     vec(pt_node_ptr_t) nodes;
@@ -365,8 +356,11 @@ bool lr_parse(parse_tree_t *tree, char const *file_path,
 
         if (action == 0)
         {
-            syntax_error(file_path, &states, tok);
-            break;
+            diag_report(&diags, DIAG_ERROR, tok->row, tok->col,
+                        "syntax error (LR): expected one of syntax tokens");
+            diag_list_print(&diags, stderr);
+            diag_list_free(&diags);
+            return false;
         }
 
         // Reduce: pop the right-hand side, push the left-hand side.
@@ -385,6 +379,9 @@ bool lr_parse(parse_tree_t *tree, char const *file_path,
         vec_push(pt_node_ptr_t)(&nodes, node);
         vec_push(size_t)(&states, (size_t)dest);
     }
+
+    diag_list_print(&diags, stderr);
+    diag_list_free(&diags);
 
     vec_free(size_t)(&states);
     vec_free(pt_node_ptr_t)(&nodes);

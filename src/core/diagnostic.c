@@ -1,7 +1,11 @@
 #include <stdarg.h>
 #include <stdlib.h>
 
-#include "semantic/diagnostic.h"
+#include "core/diagnostic.h"
+#include "core/string/string.h"
+#include "utils/control.h"
+#include "utils/drop.h"
+#include "utils/file.h"
 
 define_vec(diag_t);
 
@@ -24,8 +28,7 @@ diag_t *diag_report(diag_list_t *list, diag_severity_t severity, uint32_t row,
 {
     size_t seq = list->diags.len;
     diag_t *diag = vec_expand(diag_t)(&list->diags);
-    *diag = (diag_t){
-        .row = row, .col = col, .seq = seq, .severity = severity};
+    *diag = (diag_t){.row = row, .col = col, .seq = seq, .severity = severity};
 
     va_list args;
     va_start(args, fmt);
@@ -62,20 +65,50 @@ static int diag_cmp(void const *a, void const *b)
     return x->seq < y->seq ? -1 : x->seq > y->seq;
 }
 
+void diag_snippet_print(char const *file, uint32_t row, uint32_t col,
+                        char const *msg)
+{
+    (void)row, (void)col, (void)msg;
+    println("%s: %s", file, msg);
+}
+
 void diag_list_print(diag_list_t *list, FILE *out)
 {
     qsort(list->diags.data, list->diags.len, sizeof(diag_t), diag_cmp);
 
+    drop(string_free) string_t buf;
+    string_init_wcap(&buf, strlen(list->file_path));
+
     for (size_t i = 0; i < list->diags.len; ++i)
     {
         diag_t const *d = &list->diags.data[i];
-        fprintf(out, "%s:%u:%u: %s: %s\n", list->file_path, d->row, d->col,
+        if (buf.len == 0)
+        {
+            if (GETCWD(buf.data, buf.cap) == NULL)
+                terminate(EXIT_FAILURE,
+                          "failed to retrieve the current working directory.");
+        }
+
+        drop(string_free) string_t common;
+        string_init_wcap(&common, buf.cap);
+
+        path_common(buf.data, list->file_path, common.data, common.cap);
+        common.len = strlen(common.data);
+
+        fprintf(out, "%s:%u:%u: %s: %s\n", list->file_path + common.len + 1,
+                d->row, d->col,
                 d->severity == DIAG_ERROR ? RED "error" RESET
                                           : YELLOW "warning" RESET,
                 d->msg);
+        diag_snippet_print(list->file_path, d->row, d->col, d->msg);
 
         if (d->has_note)
+        {
             fprintf(out, "%s:%u:%u: " CYAN "note" RESET ": %s\n",
-                    list->file_path, d->note_row, d->note_col, d->note);
+                    list->file_path + common.len + 1, d->note_row, d->note_col,
+                    d->note);
+            diag_snippet_print(list->file_path, d->note_row, d->note_col,
+                               d->note);
+        }
     }
 }

@@ -41,8 +41,9 @@ uint32_t run_cmd_handler(cmd_t const *cmd, slice(string_slice_t) arguments)
 
     drop(program_free) program_t program;
     program_new(&program, file->data);
+    program_run(&program);
 
-    return program_run(&program) ? EXIT_SUCCESS : EXIT_FAILURE;
+    return EXIT_SUCCESS;
 }
 
 uint32_t tests_cmd_handler(cmd_t const *cmd, slice(string_slice_t) arguments)

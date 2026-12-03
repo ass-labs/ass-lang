@@ -1,5 +1,6 @@
 #include <setjmp.h>
 
+#include "core/diagnostic.h"
 #include "syntax/ll_parser.h"
 #include "utils/log.h"
 
@@ -9,24 +10,25 @@ typedef struct
     char const *file_path;
     token_t const *const *toks;
     size_t n, pos;
+    diag_list_t diags;
     /// Unwinds the recursion on the first syntax error.
     jmp_buf on_error;
 } ll_parser_t;
 
 static token_kind_t peek(ll_parser_t *p) { return p->toks[p->pos]->kind; }
 
-_Noreturn static void syntax_error(ll_parser_t *p, char const *expected)
+static void syntax_error(ll_parser_t *p, char const *expected)
 {
     token_t const *tok = p->toks[p->pos];
 
-    if (tok->kind == TOK_EOF)
-        eprintln("%s:%u:%u: syntax error (LL): expected %s, found end of file",
-                 p->file_path, tok->row, tok->col, expected);
-    else
-        eprintln("%s:%u:%u: syntax error (LL): expected %s, found `" slice_fmt
-                 "`",
-                 p->file_path, tok->row, tok->col, expected, use(tok->lexeme));
+    diag_report(&p->diags, DIAG_ERROR, tok->row, tok->col,
+               "expected %s, found `%.*s`",
+               expected, (int)tok->lexeme.n, tok->lexeme.data);
+}
 
+_Noreturn static void syntax_error_fatal(ll_parser_t *p, char const *expected)
+{
+    syntax_error(p, expected);
     longjmp(p->on_error, 1);
 }
 
@@ -44,7 +46,7 @@ static void expect(ll_parser_t *p, pt_node_t *parent, token_kind_t kind)
     {
         char expected[64];
         terminal_desc(expected, sizeof(expected), kind);
-        syntax_error(p, expected);
+        syntax_error_fatal(p, expected);
     }
 
     shift(p, parent);
@@ -500,9 +502,18 @@ bool ll_parse(parse_tree_t *tree, char const *file_path,
     ll_parser_t p = {
         .tree = tree, .file_path = file_path, .toks = toks, .n = n, .pos = 0};
 
+    diag_list_new(&p.diags, file_path);
+
     if (setjmp(p.on_error) != 0)
+    {
+        diag_list_free(&p.diags);
         return false;
+    }
 
     tree->root = program(&p);
+
+    diag_list_print(&p.diags, stderr);
+    diag_list_free(&p.diags);
+
     return true;
 }

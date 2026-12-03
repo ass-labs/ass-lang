@@ -237,7 +237,7 @@ bool program_run(program_t *program)
 
     // Syntactic Analysis, skipped after lexical errors since the parsers
     // would only report them again as unexpected tokens.
-    bool ok = lexer.err_count == 0;
+    bool ok = lexer.diags.err_count == 0;
     if (ok)
     {
         drop(parser_free) parser_t parser;
