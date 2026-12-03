@@ -3,6 +3,7 @@
 
 #include "config.h"
 #include "utils/log.h"
+#include "utils/text.h"
 
 #define base_print(f)                                                          \
     va_list args;                                                              \
@@ -39,7 +40,7 @@ void vdprint(char const *fmt, va_list args)
     if (!CONFIG.debug)
         return;
 
-    fprintf(stderr, "[DEBUG] ");
+    fprintf(stderr, rgb_fg("1", "150;0;220") "[DEBUG] " RESET);
     vfprintf(stderr, fmt, args);
 }
 

@@ -4,24 +4,23 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#include "core/diagnostic.h"
 #include "core/string/slice.h"
+#include "diag/diag.h"
 #include "lexical/token.h"
 
 typedef struct
 {
-    char const *file_path;
-    string_slice_t src;
+    vec(token_t) tokens;
+    string_slice_t file_path, src;
 
     /// Position of the next character to analyze
     size_t offset, row, col;
-
-    vec(token_t) tokens;
-    diag_list_t diags;
+    diag_ctx_t *dctx;
 } lexer_t;
 
 /// `file_path` is only used for error messages.
-void lexer_new(lexer_t *lexer, char const *file_path, string_slice_t src);
+void lexer_new(lexer_t *lexer, diag_ctx_t *dctx, string_slice_t file_path,
+               string_slice_t src);
 void lexer_free(lexer_t *lexer);
 
 bool lexer_eof(lexer_t *lexer);

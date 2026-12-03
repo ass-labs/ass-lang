@@ -34,6 +34,14 @@ bool string_ends_with(string_t *str, char const *suf);
 
 void string_assign(string_t *str, char const *s);
 
+bool string_vappendf(string_t *str, const char *fmt, va_list ap);
+__attribute__((format(printf, 2, 3))) bool string_appendf(string_t *str,
+                                                          const char *fmt, ...);
+
+bool string_vformat(string_t *str, const char *fmt, va_list ap);
+__attribute__((format(printf, 2, 3))) bool string_format(string_t *str,
+                                                         char const *fmt, ...);
+
 void string_rev(string_t *str);
 
 declare_vec(string_t);

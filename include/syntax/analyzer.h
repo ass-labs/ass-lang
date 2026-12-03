@@ -13,14 +13,14 @@ declare_vec(token_ref_t);
 
 typedef struct
 {
-    char const *file_path;
-    /// The tokens of the lexer without comments, ended by `eof`.
+    parse_tree_t tree;
     vec(token_ref_t) toks;
+
+    /// The tokens of the lexer without comments, ended by `eof`.
     token_t eof;
 
-    /// Parse trees of the LL and LR parsers. `root` is `NULL` when the parser
-    /// is disabled in `CONFIG.p_conf` or failed.
-    parse_tree_t ll_tree, lr_tree;
+    string_slice_t file_path;
+    diag_ctx_t *dctx;
 } parser_t;
 
 /// `lexer` must outlive the parser, the parse trees point to its tokens.

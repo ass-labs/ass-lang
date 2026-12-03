@@ -3,29 +3,25 @@
 #include <string.h>
 
 #include "core/collection/vec.h"
-#include "core/diagnostic.h"
+#include "diag/diag.h"
 #include "lexical/analyzer.h"
 #include "lexical/dfa.h"
 #include "lexical/token.h"
 #include "utils/log.h"
 
-void lexer_new(lexer_t *lexer, char const *file_path, string_slice_t src)
+void lexer_new(lexer_t *lexer, diag_ctx_t *dctx, string_slice_t file_path,
+               string_slice_t src)
 {
+    lexer->dctx = dctx;
     lexer->file_path = file_path;
     lexer->src = src;
     lexer->offset = 0;
     lexer->row = lexer->col = 1;
 
-    diag_list_new(&lexer->diags, file_path);
-
     vec_new(token_t)(&lexer->tokens, NULL, 64);
 }
 
-void lexer_free(lexer_t *lexer)
-{
-    diag_list_free(&lexer->diags);
-    vec_free(token_t)(&lexer->tokens);
-}
+void lexer_free(lexer_t *lexer) { vec_free(token_t)(&lexer->tokens); }
 
 bool lexer_eof(lexer_t *lexer) { return lexer->offset >= lexer->src.n; }
 
@@ -109,14 +105,15 @@ void lexer_analyze(lexer_t *lexer)
 {
     while (!lexer_eof(lexer))
     {
-        token_t tok = {.row = lexer->row, .col = lexer->col};
+        token_t tok = {.span = {.offset = lexer->offset}};
         size_t len = lexer_munch(lexer, &tok.kind);
+        tok.span.len = len;
 
         if (len == 0 || tok.kind == TOK_UNKNOWN)
         {
             char const *reason = "identifiers cannot start with a digit";
             if (len == 0)
-                len = lexer_recover(lexer, &reason);
+                tok.span.len = len = lexer_recover(lexer, &reason);
             tok.kind = TOK_UNKNOWN;
 
             // Only quote the first line of multi-line lexemes.
@@ -124,16 +121,16 @@ void lexer_analyze(lexer_t *lexer)
             char const *nl = memchr(start, '\n', len);
             size_t shown = nl != NULL ? (size_t)(nl - start) : len;
 
-            diag_report(&lexer->diags, DIAG_ERROR, lexer->row, lexer->col,
-                       "error: %s: `%.*s`", reason, (int)shown, start);
-
-            }
+            diag_ctx_add(lexer->dctx, DIAG_ERROR, tok.span, "%s: `%.*s`",
+                         reason, (int)shown, start);
+        }
 
         tok.lexeme = as_slicen(lexer->src.data + lexer->offset, len);
         if (tok.kind != TOK_WHITESPACE)
         {
             token_t *tail = vec_expand(token_t)(&lexer->tokens);
-            tail->kind = tok.kind, tail->row = tok.row, tail->col = tok.col,
+            tail->kind = tok.kind;
+            tail->span = tok.span, tail->lexeme = tok.lexeme;
             tail->lexeme = tok.lexeme;
         }
 

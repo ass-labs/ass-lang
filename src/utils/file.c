@@ -1,4 +1,7 @@
 #include "utils/file.h"
+#include "core/string/string.h"
+#include "utils/drop.h"
+#include "utils/numeric.h"
 
 static int is_sep(char c) { return c == '/' || c == '\\'; }
 
@@ -40,4 +43,16 @@ int path_common(const char *a, const char *b, char *out, size_t size)
     memcpy(out, a, len);
     out[len] = '\0';
     return 0;
+}
+
+void path_slice_common(string_t *out, string_slice_t base, string_slice_t other)
+{
+    drop(string_free) string_t common;
+    string_init_wcap(&common, max(base.n, other.n));
+
+    if (path_common(base.data, other.data, common.data, common.cap) != 0)
+        return;
+
+    common.len = strlen(common.data);
+    string_from(out, base.data + common.len + 1);
 }

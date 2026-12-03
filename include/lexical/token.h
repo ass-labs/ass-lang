@@ -5,6 +5,7 @@
 
 #include "core/collection/vec.h"
 #include "core/string/slice.h"
+#include "span.h"
 
 typedef enum : uint8_t
 {
@@ -129,7 +130,7 @@ typedef struct
 {
     string_slice_t lexeme;
     token_kind_t kind;
-    uint32_t row, col;
+    span_t span;
 } token_t;
 
 declare_vec(token_t);

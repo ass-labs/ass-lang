@@ -1,11 +1,9 @@
-wnum rand = 1
-
-write("Guess the number (between 1-50): ")
-let wnum guess
-read(guess)
-
-if (guess) {
-    write("You guessed it!\n")
-} else {
-    write("You were incorrect")
+wnum i = 0
+while (i < 10 {
+    i = 
+        i + 
+            1
 }
+
+
+write("Test"

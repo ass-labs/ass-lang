@@ -3,10 +3,27 @@
 
 #include <stdint.h>
 
+#include "core/collection/vec.h"
+#include "core/string/slice.h"
+#include "core/string/string.h"
+
 typedef struct
 {
     uint32_t offset;
     uint16_t len;
 } span_t;
+
+typedef struct
+{
+    uint32_t row, col;
+} pos_t;
+
+typedef struct
+{
+    pos_t from, to;
+} pos_range_t;
+
+pos_range_t span_to_pos_range(span_t span, string_t *src);
+pos_range_t span_to_pos_range_with(span_t span, vec(string_slice_t) * lines);
 
 #endif

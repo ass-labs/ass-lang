@@ -15,6 +15,8 @@ declare_vec(string_slice_t);
 string_slice_t as_slicen(char const *s, size_t n);
 string_slice_t as_slice(char const *s);
 
+string_slice_t to_slice(string_t const *s);
+
 size_t string_slice_cmp(string_slice_t a, string_slice_t b);
 vec(string_slice_t) string_slice_split(string_slice_t slice, char const *delim);
 
@@ -26,6 +28,9 @@ void string_slice_trim(string_slice_t *slice);
 
 bool string_slice_starts_with(string_slice_t *str, char const *pref);
 bool string_slice_ends_with(string_slice_t *str, char const *suf);
+
+void string_slice_lines(string_slice_t str, vec(string_slice_t) * lines);
+void string_lines(string_t *str, vec(string_slice_t) * lines);
 
 hasher_decl(string_slice_t);
 eq_decl(string_slice_t);

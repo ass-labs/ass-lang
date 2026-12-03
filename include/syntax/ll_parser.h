@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#include "core/diagnostic.h"
+#include "diag/diag.h"
 #include "syntax/parse_tree.h"
 
 /// Top-down (LL(1), recursive descent) parser. It reads the tokens left to
@@ -15,7 +15,7 @@
 /// `tree->root`, otherwise the first syntax error is reported to stderr and
 /// `false` is returned. Diagnostics are collected and can be printed with
 /// diag_list_print().
-bool ll_parse(parse_tree_t *tree, char const *file_path,
+bool ll_parse(diag_ctx_t *dctx, parse_tree_t *tree, string_slice_t file_path,
               token_t const *const *toks, size_t n);
 
 #endif

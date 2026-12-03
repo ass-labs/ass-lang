@@ -16,6 +16,11 @@ string_slice_t as_slicen(char const *s, size_t n)
 
 string_slice_t as_slice(char const *s) { return as_slicen(s, strlen(s)); }
 
+string_slice_t to_slice(string_t const *s)
+{
+    return as_slicen(s->data, s->len);
+}
+
 size_t string_slice_cmp(string_slice_t a, string_slice_t b)
 {
     return strncmp(a.data, b.data, a.n);
@@ -91,6 +96,28 @@ bool string_slice_ends_with(string_slice_t *str, char const *suf)
     size_t suf_len = strlen(suf);
     return str->n >= suf_len &&
            strncmp(str->data + (str->n - suf_len), suf, suf_len) == 0;
+}
+
+void string_slice_lines(string_slice_t str, vec(string_slice_t) * lines)
+{
+    vec_new(string_slice_t)(lines, NULL, 8);
+    size_t start = 0;
+
+    for (size_t i = 0; i < str.n; ++i)
+    {
+        if (str.data[i] != '\n')
+            continue;
+
+        string_slice_t *s = vec_expand(string_slice_t)(lines);
+        s->data = str.data + start;
+        s->n = i - start;
+        start = i + 1;
+    }
+}
+
+void string_lines(string_t *str, string_slice_t_vec_t *lines)
+{
+    string_slice_lines(to_slice(str), lines);
 }
 
 hasher_decl(string_slice_t)

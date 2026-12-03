@@ -6,7 +6,7 @@
 
 #include "ast/program.h"
 #include "core/collection/vec.h"
-#include "core/diagnostic.h"
+#include "diag/diag.h"
 #include "semantic/types.h"
 
 /// A declared variable, alive while its scope is being analyzed.
@@ -37,14 +37,14 @@ typedef struct
 {
     /// Scope stack: the variables of the innermost scope are last.
     vec(symbol_t) syms;
-    diag_list_t diags;
+    diag_ctx_t *dctx;
     uint32_t depth;
     /// While positive, diagnostics are not reported (used for the first pass
     /// over loop bodies).
     uint32_t silent;
 } sema_t;
 
-void sema_new(sema_t *sema, char const *file_path);
+void sema_new(sema_t *sema, diag_ctx_t *dctx);
 void sema_free(sema_t *sema);
 
 /// Checks `program` and prints its errors and warnings to stderr, sorted by

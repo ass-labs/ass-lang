@@ -3,42 +3,44 @@
 #include <string.h>
 
 #include "ast/block.h"
-#include "core/diagnostic.h"
+#include "diag/diag.h"
 #include "semantic/analyzer.h"
 #include "utils/control.h"
 
 define_vec(symbol_t);
 
+// //
 // ---------------------------------------------------------------------------
-// Reporting
+// // Reporting
+// //
 // ---------------------------------------------------------------------------
 
-/// Reports a diagnostic at `at`. Returns `NULL` (nothing reported) while the
-/// analyzer is silent.
-__attribute__((format(printf, 4, 5))) static diag_t *
-report(sema_t *sema, diag_severity_t severity, token_t const *at,
-       char const *fmt, ...)
-{
-    if (sema->silent > 0)
-        return NULL;
+// /// Reports a diagnostic at `at`. Returns `NULL` (nothing reported) while the
+// /// analyzer is silent.
+// __attribute__((format(printf, 4, 5))) static diag_t *
+// report(sema_t *sema, diag_severity_t severity, token_t const *at,
+//        char const *fmt, ...)
+// {
+//     if (sema->silent > 0)
+//         return NULL;
 
-    char msg[DIAG_MSG_MAX];
-    va_list args;
-    va_start(args, fmt);
-    vsnprintf(msg, sizeof(msg), fmt, args);
-    va_end(args);
+//     char msg[DIAG_MSG_MAX];
+//     va_list args;
+//     va_start(args, fmt);
+//     vsnprintf(msg, sizeof(msg), fmt, args);
+//     va_end(args);
 
-    return diag_report(&sema->diags, severity, at->row, at->col, "%s", msg);
-}
+//     return diag_report(&sema->diags, severity, at->row, at->col, "%s", msg);
+// }
 
-/// Attaches a note at the declaration of `sym` to `diag`. `fmt` formats the
-/// variable's name.
-static void note_decl(diag_t *diag, symbol_t const *sym, char const *fmt)
-{
-    if (diag != NULL)
-        diag_note(diag, sym->name.row, sym->name.col, fmt,
-                  use(sym->name.lexeme));
-}
+// /// Attaches a note at the declaration of `sym` to `diag`. `fmt` formats the
+// /// variable's name.
+// static void note_decl(diag_t *diag, symbol_t const *sym, char const *fmt)
+// {
+//     if (diag != NULL)
+//         diag_note(diag, sym->name.row, sym->name.col, fmt,
+//                   use(sym->name.lexeme));
+// }
 
 // ---------------------------------------------------------------------------
 // Scopes and symbols
@@ -74,17 +76,21 @@ static symbol_t *lookup_current_scope(sema_t *sema, string_slice_t name)
 
 static void warn_if_unused(sema_t *sema, symbol_t const *sym)
 {
+    (void)sema;
     // `_x` marks a variable as intentionally unused.
-    if (sym->read || (sym->name.lexeme.n > 0 && sym->name.lexeme.data[0] == '_'))
+    if (sym->read ||
+        (sym->name.lexeme.n > 0 && sym->name.lexeme.data[0] == '_'))
         return;
 
-    if (sym->assigned)
-        report(sema, DIAG_WARNING, &sym->name,
-               "variable `" slice_fmt "` is assigned but its value is never read",
-               use(sym->name.lexeme));
-    else
-        report(sema, DIAG_WARNING, &sym->name, "unused variable `" slice_fmt "`",
-               use(sym->name.lexeme));
+    // TODO
+    // if (sym->assigned)
+    //     report(sema, DIAG_WARNING, &sym->name,
+    //            "variable `" slice_fmt
+    //            "` is assigned but its value is never read",
+    //            use(sym->name.lexeme));
+    // else
+    //     report(sema, DIAG_WARNING, &sym->name,
+    //            "unused variable `" slice_fmt "`", use(sym->name.lexeme));
 }
 
 static void scope_enter(sema_t *sema) { ++sema->depth; }
@@ -149,55 +155,58 @@ static void init_state_free(init_state_t *state)
 // ---------------------------------------------------------------------------
 
 /// Token where `expr` starts in the source.
-static token_t const *expr_start(expr_t const *expr)
-{
-    switch (expr->kind)
-    {
-        case EXPR_LITERAL:
-            return &expr->data.literal;
-        case EXPR_IDENT:
-            return &expr->data.ident;
-        case EXPR_UNARY:
-            return &expr->data.unary.op;
-        case EXPR_BINARY:
-            return expr_start(expr->data.binary.lhs);
-    }
-    return NULL;
-}
+// static token_t const *expr_start(expr_t const *expr)
+// {
+//     switch (expr->kind)
+//     {
+//         case EXPR_LITERAL:
+//             return &expr->data.literal;
+//         case EXPR_IDENT:
+//             return &expr->data.ident;
+//         case EXPR_UNARY:
+//             return &expr->data.unary.op;
+//         case EXPR_BINARY:
+//             return expr_start(expr->data.binary.lhs);
+//     }
+//     return NULL;
+// }
 
 /// Checks that `sym` holds a value before it is read at `at`.
 static void check_initialized(sema_t *sema, symbol_t *sym, token_t const *at)
 {
+    (void)sema, (void)at;
     if (sym->def_init || sym->uninit_reported)
         return;
 
-    diag_t *diag;
-    if (sym->maybe_init)
-        diag = report(sema, DIAG_WARNING, at,
-                      "`" slice_fmt "` may be used before being initialized "
-                      "(it is not assigned on every path reaching here)",
-                      use(at->lexeme));
-    else
-        diag = report(sema, DIAG_ERROR, at,
-                      "`" slice_fmt "` is used before being initialized",
-                      use(at->lexeme));
+    // TODO
+    // diag_t *diag;
+    // if (sym->maybe_init)
+    //     diag = report(sema, DIAG_WARNING, at,
+    //                   "`" slice_fmt "` may be used before being initialized "
+    //                   "(it is not assigned on every path reaching here)",
+    //                   use(at->lexeme));
+    // else
+    //     diag = report(sema, DIAG_ERROR, at,
+    //                   "`" slice_fmt "` is used before being initialized",
+    //                   use(at->lexeme));
 
-    note_decl(diag, sym, "`" slice_fmt "` is declared here without a value");
+    // note_decl(diag, sym, "`" slice_fmt "` is declared here without a value");
 
-    // Report each variable once, but only once it was actually reported
-    // (not during the silent pass over a loop body).
-    if (diag != NULL)
-        sym->uninit_reported = true;
+    // // Report each variable once, but only once it was actually reported
+    // // (not during the silent pass over a loop body).
+    // if (diag != NULL)
+    //     sym->uninit_reported = true;
 }
 
 /// Looks up the variable `name` refers to, reporting it if it isn't declared.
 static symbol_t *resolve(sema_t *sema, token_t const *name)
 {
     symbol_t *sym = lookup(sema, name->lexeme);
-    if (sym == NULL)
-        report(sema, DIAG_ERROR, name,
-               "cannot find variable `" slice_fmt "` in this scope",
-               use(name->lexeme));
+    // TODO
+    // if (sym == NULL)
+    //     report(sema, DIAG_ERROR, name,
+    //            "cannot find variable `" slice_fmt "` in this scope",
+    //            use(name->lexeme));
     return sym;
 }
 
@@ -236,10 +245,11 @@ static sem_ty_t check_unary(sema_t *sema, struct unary_expr_t const *unary)
 
     if (op->kind == TOK_KW_NOT)
     {
-        if (operand != STY_BOOL && operand != STY_ERROR)
-            report(sema, DIAG_ERROR, op,
-                   "`NOT` expects a `bool` operand, found `%s`",
-                   sem_ty_name(operand));
+        // TODO
+        // if (operand != STY_BOOL && operand != STY_ERROR)
+        //     report(sema, DIAG_ERROR, op,
+        //            "`NOT` expects a `bool` operand, found `%s`",
+        //            sem_ty_name(operand));
         return STY_BOOL;
     }
 
@@ -248,9 +258,10 @@ static sem_ty_t check_unary(sema_t *sema, struct unary_expr_t const *unary)
         return STY_ERROR;
     if (!sem_ty_is_numeric(operand))
     {
-        report(sema, DIAG_ERROR, op,
-               "unary `" slice_fmt "` cannot be applied to a `%s` value",
-               use(op->lexeme), sem_ty_name(operand));
+        // TODO
+        // report(sema, DIAG_ERROR, op,
+        //        "unary `" slice_fmt "` cannot be applied to a `%s` value",
+        //        use(op->lexeme), sem_ty_name(operand));
         return STY_ERROR;
     }
     return operand;
@@ -269,10 +280,11 @@ static sem_ty_t check_binary(sema_t *sema, struct binary_expr_t const *binary)
             return STY_ERROR;
         if (!sem_ty_is_numeric(lhs) || !sem_ty_is_numeric(rhs))
         {
-            report(sema, DIAG_ERROR, op,
-                   "`" slice_fmt "` cannot be applied to `%s` and `%s` (it "
-                   "needs `wnum` or `dnum` operands)",
-                   use(op->lexeme), sem_ty_name(lhs), sem_ty_name(rhs));
+            // TODO
+            // report(sema, DIAG_ERROR, op,
+            //        "`" slice_fmt "` cannot be applied to `%s` and `%s` (it "
+            //        "needs `wnum` or `dnum` operands)",
+            //        use(op->lexeme), sem_ty_name(lhs), sem_ty_name(rhs));
             return STY_ERROR;
         }
         return arith_result(op->kind, lhs, rhs);
@@ -287,37 +299,40 @@ static sem_ty_t check_binary(sema_t *sema, struct binary_expr_t const *binary)
     {
         case TOK_KW_AND:
         case TOK_KW_OR:
-            if (lhs != STY_BOOL || rhs != STY_BOOL)
-                report(sema, DIAG_ERROR, op,
-                       "`" slice_fmt "` expects `bool` operands, found `%s` "
-                       "and `%s`",
-                       use(op->lexeme), sem_ty_name(lhs), sem_ty_name(rhs));
+            // // TODO
+            // if (lhs != STY_BOOL || rhs != STY_BOOL)
+            //     report(sema, DIAG_ERROR, op,
+            //            "`" slice_fmt "` expects `bool` operands, found `%s` "
+            //            "and `%s`",
+            //            use(op->lexeme), sem_ty_name(lhs), sem_ty_name(rhs));
             break;
 
         case TOK_EQ_EQ:
         case TOK_BANG_EQ:
-            if (lhs == STY_STR || rhs == STY_STR)
-                report(sema, DIAG_ERROR, op,
-                       "string literals cannot be compared, they can only be "
-                       "written");
-            else if (lhs != rhs &&
-                     !(sem_ty_is_numeric(lhs) && sem_ty_is_numeric(rhs)))
-                report(sema, DIAG_ERROR, op,
-                       "cannot compare a `%s` with a `%s` using `" slice_fmt
-                       "`",
-                       sem_ty_name(lhs), sem_ty_name(rhs), use(op->lexeme));
+            // TODO
+            // if (lhs == STY_STR || rhs == STY_STR)
+            //     report(sema, DIAG_ERROR, op,
+            //            "string literals cannot be compared, they can only be
+            //            " "written");
+            // else if (lhs != rhs &&
+            //          !(sem_ty_is_numeric(lhs) && sem_ty_is_numeric(rhs)))
+            //     report(sema, DIAG_ERROR, op,
+            //            "cannot compare a `%s` with a `%s` using `" slice_fmt
+            //            "`",
+            //            sem_ty_name(lhs), sem_ty_name(rhs), use(op->lexeme));
             break;
 
         case TOK_LT:
         case TOK_GT:
         case TOK_LT_EQ:
         case TOK_GT_EQ:
-            if (!(sem_ty_is_numeric(lhs) && sem_ty_is_numeric(rhs)) &&
-                !(lhs == STY_CHAR && rhs == STY_CHAR))
-                report(sema, DIAG_ERROR, op,
-                       "cannot compare a `%s` with a `%s` using `" slice_fmt
-                       "` (it needs two numbers or two `char`s)",
-                       sem_ty_name(lhs), sem_ty_name(rhs), use(op->lexeme));
+            // TODO
+            // if (!(sem_ty_is_numeric(lhs) && sem_ty_is_numeric(rhs)) &&
+            //     !(lhs == STY_CHAR && rhs == STY_CHAR))
+            //     report(sema, DIAG_ERROR, op,
+            //            "cannot compare a `%s` with a `%s` using `" slice_fmt
+            //            "` (it needs two numbers or two `char`s)",
+            //            sem_ty_name(lhs), sem_ty_name(rhs), use(op->lexeme));
             break;
 
         default:
@@ -358,11 +373,14 @@ static sem_ty_t check_expr(sema_t *sema, expr_t const *expr)
 /// Checks the condition of an `if` or `while`, which must be a `bool`.
 static void check_cond(sema_t *sema, expr_t const *cond, char const *stmt)
 {
+    (void)stmt;
     sem_ty_t ty = check_expr(sema, cond);
-    if (ty != STY_BOOL && ty != STY_ERROR)
-        report(sema, DIAG_ERROR, expr_start(cond),
-               "the condition of `%s` must be a `bool`, found `%s`", stmt,
-               sem_ty_name(ty));
+    (void)ty;
+    // TODO
+    // if (ty != STY_BOOL && ty != STY_ERROR)
+    //     report(sema, DIAG_ERROR, expr_start(cond),
+    //            "the condition of `%s` must be a `bool`, found `%s`", stmt,
+    //            sem_ty_name(ty));
 }
 
 /// Whether `expr` divides with `/` anywhere, which makes it a `dnum`.
@@ -387,24 +405,26 @@ static bool has_true_division(expr_t const *expr)
 static void check_store(sema_t *sema, token_t const *at, string_slice_t name,
                         sem_ty_t dst, sem_ty_t src, char const *hint)
 {
+    (void)sema, (void)at, (void)name, (void)hint;
     if (src == STY_ERROR || sem_ty_assignable(dst, src))
         return;
 
-    if (src == STY_STR)
-        report(sema, DIAG_ERROR, at,
-               "a string literal cannot be stored in `" slice_fmt
-               "`, strings can only be written",
-               use(name));
-    else if (dst == STY_WNUM && src == STY_DNUM)
-        report(sema, DIAG_ERROR, at,
-               "a `dnum` value cannot be stored in `" slice_fmt
-               "` of type `wnum`, its fractional part would be lost%s",
-               use(name), hint != NULL ? hint : "");
-    else
-        report(sema, DIAG_ERROR, at,
-               "mismatched types: `" slice_fmt "` is a `%s`, but the value "
-               "is a `%s`",
-               use(name), sem_ty_name(dst), sem_ty_name(src));
+    // TODO
+    // if (src == STY_STR)
+    //     report(sema, DIAG_ERROR, at,
+    //            "a string literal cannot be stored in `" slice_fmt
+    //            "`, strings can only be written",
+    //            use(name));
+    // else if (dst == STY_WNUM && src == STY_DNUM)
+    //     report(sema, DIAG_ERROR, at,
+    //            "a `dnum` value cannot be stored in `" slice_fmt
+    //            "` of type `wnum`, its fractional part would be lost%s",
+    //            use(name), hint != NULL ? hint : "");
+    // else
+    //     report(sema, DIAG_ERROR, at,
+    //            "mismatched types: `" slice_fmt "` is a `%s`, but the value "
+    //            "is a `%s`",
+    //            use(name), sem_ty_name(dst), sem_ty_name(src));
 }
 
 static char const *division_hint(expr_t const *val)
@@ -445,23 +465,27 @@ static void check_decl(sema_t *sema, struct decl_stmt_t const *decl)
         symbol_t *prev = lookup_current_scope(sema, item->name.lexeme);
         if (prev != NULL)
         {
-            diag_t *diag = report(
-                sema, DIAG_ERROR, &item->name,
-                "`" slice_fmt "` is already declared in this scope",
-                use(item->name.lexeme));
-            note_decl(diag, prev, "previous declaration of `" slice_fmt "` here");
+            // TODO
+            // diag_t *diag =
+            //     report(sema, DIAG_ERROR, &item->name,
+            //            "`" slice_fmt "` is already declared in this scope",
+            //            use(item->name.lexeme));
+            // note_decl(diag, prev,
+            //           "previous declaration of `" slice_fmt "` here");
             continue;
         }
 
         symbol_t *outer = lookup(sema, item->name.lexeme);
         if (outer != NULL)
         {
-            diag_t *diag =
-                report(sema, DIAG_WARNING, &item->name,
-                       "`" slice_fmt "` shadows a variable of an enclosing "
-                       "scope",
-                       use(item->name.lexeme));
-            note_decl(diag, outer, "shadowed declaration of `" slice_fmt "` here");
+            // TODO
+            // diag_t *diag =
+            //     report(sema, DIAG_WARNING, &item->name,
+            //            "`" slice_fmt "` shadows a variable of an enclosing "
+            //            "scope",
+            //            use(item->name.lexeme));
+            // note_decl(diag, outer,
+            //           "shadowed declaration of `" slice_fmt "` here");
         }
 
         bool init = item->val != NULL;
@@ -476,24 +500,24 @@ static void check_decl(sema_t *sema, struct decl_stmt_t const *decl)
 }
 
 /// Arithmetic operator a compound assignment applies, e.g. `+` for `+=`.
-static token_kind_t compound_op(token_kind_t op)
-{
-    switch (op)
-    {
-        case TOK_PLUS_EQ:
-            return TOK_PLUS;
-        case TOK_MINUS_EQ:
-            return TOK_MINUS;
-        case TOK_STAR_EQ:
-            return TOK_STAR;
-        case TOK_SLASH_EQ:
-            return TOK_SLASH;
-        case TOK_SLASH_SLASH_EQ:
-            return TOK_SLASH_SLASH;
-        default:
-            panic("unexpected assignment operator %s", token_kind_name(op));
-    }
-}
+// static token_kind_t compound_op(token_kind_t op)
+// {
+//     switch (op)
+//     {
+//         case TOK_PLUS_EQ:
+//             return TOK_PLUS;
+//         case TOK_MINUS_EQ:
+//             return TOK_MINUS;
+//         case TOK_STAR_EQ:
+//             return TOK_STAR;
+//         case TOK_SLASH_EQ:
+//             return TOK_SLASH;
+//         case TOK_SLASH_SLASH_EQ:
+//             return TOK_SLASH_SLASH;
+//         default:
+//             panic("unexpected assignment operator %s", token_kind_name(op));
+//     }
+// }
 
 static void check_assign(sema_t *sema, struct assign_stmt_t const *assign)
 {
@@ -518,19 +542,21 @@ static void check_assign(sema_t *sema, struct assign_stmt_t const *assign)
 
         if (val != STY_ERROR)
         {
-            if (!sem_ty_is_numeric(sym->ty) || !sem_ty_is_numeric(val))
-                report(sema, DIAG_ERROR, op,
-                       "`" slice_fmt "` cannot be applied to `%s` and `%s` (it "
-                       "needs `wnum` or `dnum` operands)",
-                       use(op->lexeme), sem_ty_name(sym->ty),
-                       sem_ty_name(val));
-            else
-                check_store(sema, op, target->lexeme, sym->ty,
-                            arith_result(compound_op(op->kind), sym->ty, val),
-                            op->kind == TOK_SLASH_EQ
-                                ? " (`/=` always gives a `dnum`, use `//=` for "
-                                  "whole-number division)"
-                                : division_hint(assign->val));
+            // TODO
+            // if (!sem_ty_is_numeric(sym->ty) || !sem_ty_is_numeric(val))
+            //     report(sema, DIAG_ERROR, op,
+            //            "`" slice_fmt "` cannot be applied to `%s` and `%s`
+            //            (it " "needs `wnum` or `dnum` operands)",
+            //            use(op->lexeme), sem_ty_name(sym->ty),
+            //            sem_ty_name(val));
+            // else
+            //     check_store(sema, op, target->lexeme, sym->ty,
+            //                 arith_result(compound_op(op->kind), sym->ty,
+            //                 val), op->kind == TOK_SLASH_EQ
+            //                     ? " (`/=` always gives a `dnum`, use `//=`
+            //                     for "
+            //                       "whole-number division)"
+            //                     : division_hint(assign->val));
         }
     }
 
@@ -637,19 +663,16 @@ static void check_stmt(sema_t *sema, stmt_t const *stmt)
 // Entry point
 // ---------------------------------------------------------------------------
 
-void sema_new(sema_t *sema, char const *file_path)
+void sema_new(sema_t *sema, diag_ctx_t *dctx)
 {
     vec_new(symbol_t)(&sema->syms, NULL, 16);
-    diag_list_new(&sema->diags, file_path);
+
+    sema->dctx = dctx;
     sema->depth = 0;
     sema->silent = 0;
 }
 
-void sema_free(sema_t *sema)
-{
-    vec_free(symbol_t)(&sema->syms);
-    diag_list_free(&sema->diags);
-}
+void sema_free(sema_t *sema) { vec_free(symbol_t)(&sema->syms); }
 
 bool sema_analyze(sema_t *sema, program_node_t const *program)
 {
@@ -659,6 +682,5 @@ bool sema_analyze(sema_t *sema, program_node_t const *program)
     // The program's own scope ends with the file.
     scope_exit(sema);
 
-    diag_list_print(&sema->diags, stderr);
-    return sema->diags.err_count == 0;
+    return sema->dctx->count[1] == 0;
 }

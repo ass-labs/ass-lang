@@ -10,12 +10,15 @@
 #include "config.h"
 #include "core/string/slice.h"
 #include "core/string/string.h"
+#include "diag/diag.h"
+#include "diag/reporter.h"
 #include "lexical/analyzer.h"
 #include "program/program.h"
 #include "semantic/analyzer.h"
 #include "syntax/analyzer.h"
 #include "utils/control.h"
 #include "utils/drop.h"
+#include "utils/file.h"
 #include "utils/guard.h"
 
 #ifdef _WIN32
@@ -118,6 +121,7 @@ void program_read_source(program_t *program)
 
 /// Writes `lexeme` on a single line, escaping line endings and tabs (e.g. of
 /// multi-line comments) so every token stays on its own row.
+[[maybe_unused]]
 static void write_lexeme(FILE *out, string_slice_t lexeme)
 {
     for (size_t i = 0; i < lexeme.n; ++i)
@@ -143,14 +147,17 @@ static void write_sym_table(FILE *out, lexer_t const *lexer)
 {
     fprintf(out, "%-10s %-14s %-16s %s\n", "ROW:COL", "CATEGORY", "KIND",
             "LEXEME");
-    vec_for_each(token_t, tok, lexer->tokens, {
-        char pos[24];
-        snprintf(pos, sizeof(pos), "%u:%u", tok->row, tok->col);
-        fprintf(out, "%-10s %-14s %-16s ", pos, token_kind_category(tok->kind),
-                token_kind_name(tok->kind));
-        write_lexeme(out, tok->lexeme);
-        fputc('\n', out);
-    });
+    (void)lexer;
+    // TODO
+    // vec_for_each(token_t, tok, lexer->tokens, {
+    //     char pos[24];
+    //     snprintf(pos, sizeof(pos), "%u:%u", tok->row, tok->col);
+    //     fprintf(out, "%-10s %-14s %-16s ", pos,
+    //     token_kind_category(tok->kind),
+    //             token_kind_name(tok->kind));
+    //     write_lexeme(out, tok->lexeme);
+    //     fputc('\n', out);
+    // });
 }
 
 /// Opens `<source file><ext>` for writing, storing its path in `out_path`
@@ -181,6 +188,13 @@ static void program_output_sym_table(program_t *program, lexer_t const *lexer)
         write_sym_table(out, lexer);
         fclose(out);
 
+        drop(string_free) string_t cwd;
+        string_init_wcap(&cwd, program->file_path.len);
+        if (GETCWD(cwd.data, cwd.cap) == NULL)
+            panic("failed to retrieve the current working directory");
+
+        path_slice_common(&out_path, to_slice(&out_path), to_slice(&cwd));
+
         dprintln("symbol table written to '%s'", out_path.data);
     }
 
@@ -195,11 +209,18 @@ static void program_output_derivation(program_t *program, pt_node_t const *root,
         return;
 
     drop(string_free) string_t out_path;
-    FILE *out = open_output(
-        program, rightmost ? RIGHTMOST_EXT : LEFTMOST_EXT, &out_path);
+    FILE *out = open_output(program, rightmost ? RIGHTMOST_EXT : LEFTMOST_EXT,
+                            &out_path);
+
+    drop(string_free) string_t cwd;
+    string_init_wcap(&cwd, program->file_path.len);
+    if (GETCWD(cwd.data, cwd.cap) == NULL)
+        panic("failed to retrieve the current working directory.");
 
     pt_write_derivation(out, root, rightmost);
     fclose(out);
+
+    path_slice_common(&out_path, to_slice(&out_path), to_slice(&cwd));
 
     dprintln("%s derivation written to '%s'",
              rightmost ? "rightmost" : "leftmost", out_path.data);
@@ -225,19 +246,23 @@ bool program_run(program_t *program)
     clock_gettime(CLOCK_MONOTONIC, &start);
 
     program_read_source(program);
-    dprintln("running file '%s'", program->file_path.data);
+
+    drop(diag_ctx_free) diag_ctx_t dctx;
+    diag_ctx_new(&dctx,
+                 as_slicen(program->file_path.data, program->file_path.len));
 
     // Lexical Analysis
     drop(lexer_free) lexer_t lexer;
-    lexer_new(&lexer, program->file_path.data,
-              as_slicen(program->src.data, program->src.len));
+    lexer_new(&lexer, &dctx, to_slice(&program->file_path),
+              to_slice(&program->src));
     lexer_analyze(&lexer);
 
     program_output_sym_table(program, &lexer);
 
+    // TODO: fix error cascade
     // Syntactic Analysis, skipped after lexical errors since the parsers
     // would only report them again as unexpected tokens.
-    bool ok = lexer.diags.err_count == 0;
+    bool ok = dctx.count[1] == 0;
     if (ok)
     {
         drop(parser_free) parser_t parser;
@@ -247,8 +272,8 @@ bool program_run(program_t *program)
         program_node_init(&ast);
 
         ok = parser_parse(&parser, &ast);
-        program_output_derivation(program, parser.ll_tree.root, false);
-        program_output_derivation(program, parser.lr_tree.root, true);
+        program_output_derivation(program, parser.tree.root, false);
+
         if (ok)
             program_output_ast(program, &ast);
 
@@ -256,16 +281,22 @@ bool program_run(program_t *program)
         if (ok)
         {
             drop(sema_free) sema_t sema;
-            sema_new(&sema, program->file_path.data);
+            sema_new(&sema, &dctx);
             ok = sema_analyze(&sema, &ast);
         }
     }
 
+    // Report the diagnostics
+    cli_reporter_t reporter;
+    cli_reporter_new(&reporter, &dctx, program);
+    cli_reporter_report(&reporter);
+
     clock_gettime(CLOCK_MONOTONIC, &end);
     long elapsed_ns = (end.tv_sec - start.tv_sec) * 1000000000L +
                       (end.tv_nsec - start.tv_nsec),
-         elapsed_mus = elapsed_ns / 1000;
-    dprintln("time elapsed: %ld ns, %ld μs", elapsed_ns, elapsed_mus);
+         elapsed_mus = elapsed_ns / 1000, elapsed_ms = elapsed_mus / 1000;
+    dprintln("time elapsed: %ld ns, %ld μs, %ld ms", elapsed_ns, elapsed_mus,
+             elapsed_ms);
 
     return ok;
 }

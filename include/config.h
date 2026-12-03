@@ -31,9 +31,6 @@ typedef enum : uint8_t
     /// Top-down parser: expands the leftmost nonterminal first (left to
     /// right), producing a leftmost derivation
     PCONF_LL = 1 << 0,
-    /// Bottom-up parser: its reductions form a rightmost derivation (right to
-    /// left) in reverse
-    PCONF_LR = 1 << 1,
 } parser_config_t;
 
 typedef struct

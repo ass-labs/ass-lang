@@ -1,64 +1,47 @@
 #include <setjmp.h>
+#include <stdio.h>
+#include <string.h>
 
-#include "core/diagnostic.h"
+#include "diag/diag.h"
 #include "syntax/ll_parser.h"
 #include "utils/log.h"
 
+#define NO_KIND ((token_kind_t) - 1)
+
+/// What kind of thing the parser was looking for when it failed. Used to pick
+/// a pre-determined hint for common mistakes.
+typedef enum
+{
+    CTX_TOKEN,     // a specific token (`want` says which)
+    CTX_EXPR,      // an expression operand
+    CTX_STMT,      // the start of a statement
+    CTX_TYPE,      // a type name in a declaration
+    CTX_ASSIGN_OP, // an assignment operator after an identifier
+} err_ctx_t;
+
 typedef struct
 {
+    string_slice_t file_path;
+
     parse_tree_t *tree;
-    char const *file_path;
+    diag_ctx_t *dctx;
     token_t const *const *toks;
+
     size_t n, pos;
-    diag_list_t diags;
-    /// Unwinds the recursion on the first syntax error.
-    jmp_buf on_error;
+
+    /// Innermost active recovery point. A syntax error unwinds the recursion
+    /// to here; whoever installed it then resynchronizes and carries on.
+    jmp_buf *on_error;
+
+    bool had_error;
+    size_t last_err_pos; // avoids reporting twice at the same token
 } ll_parser_t;
 
 static token_kind_t peek(ll_parser_t *p) { return p->toks[p->pos]->kind; }
 
-static void syntax_error(ll_parser_t *p, char const *expected)
-{
-    token_t const *tok = p->toks[p->pos];
-
-    diag_report(&p->diags, DIAG_ERROR, tok->row, tok->col,
-               "expected %s, found `%.*s`",
-               expected, (int)tok->lexeme.n, tok->lexeme.data);
-}
-
-_Noreturn static void syntax_error_fatal(ll_parser_t *p, char const *expected)
-{
-    syntax_error(p, expected);
-    longjmp(p->on_error, 1);
-}
-
-/// Consumes the current token as a leaf of `parent`.
-static void shift(ll_parser_t *p, pt_node_t *parent)
-{
-    pt_add_child(parent, pt_new_leaf(p->tree, p->toks[p->pos]));
-    if (p->toks[p->pos]->kind != TOK_EOF)
-        ++p->pos;
-}
-
-static void expect(ll_parser_t *p, pt_node_t *parent, token_kind_t kind)
-{
-    if (peek(p) != kind)
-    {
-        char expected[64];
-        terminal_desc(expected, sizeof(expected), kind);
-        syntax_error_fatal(p, expected);
-    }
-
-    shift(p, parent);
-}
-
-/// Parses a nonterminal deriving a single token, e.g. `<add_op> ::= "+"`.
-static pt_node_t *token_rule(ll_parser_t *p, gsym_t nt)
-{
-    pt_node_t *node = pt_new_node(p->tree, nt);
-    shift(p, node);
-    return node;
-}
+/* ------------------------------------------------------------------------- */
+/* Token classes                                                             */
+/* ------------------------------------------------------------------------- */
 
 static bool is_type(token_kind_t kind)
 {
@@ -92,9 +75,276 @@ static bool is_mul_op(token_kind_t kind)
            kind == TOK_SLASH_SLASH;
 }
 
+static bool is_literal(token_kind_t kind)
+{
+    return kind == TOK_INT || kind == TOK_FLOAT || kind == TOK_KW_TRUE ||
+           kind == TOK_KW_FALSE || kind == TOK_CHAR || kind == TOK_STR;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Pre-determined hints for common mistakes                                  */
+/* ------------------------------------------------------------------------- */
+
+// Identifiers people type out of habit from other languages.
+static char const *const FOREIGN_TYPES[] = {
+    "int", "integer", "long",    "short",  "float", "double",
+    "var", "auto",    "boolean", "string", "str",   NULL};
+static char const *const FOREIGN_OUTPUT[] = {
+    "print", "printf", "println", "puts", "cout", "echo", NULL};
+static char const *const FOREIGN_INPUT[] = {"scanf", "scan",   "input",
+                                            "cin",   "readln", NULL};
+static char const *const FOREIGN_ELIF[] = {"elif", "elsif", "elseif", NULL};
+static char const *const FOREIGN_LOOPS[] = {"for", "foreach", "until", "do",
+                                            NULL};
+
+static bool lexeme_in(token_t const *tok, char const *const *words)
+{
+    if (tok == NULL)
+        return false;
+    for (; *words; ++words)
+        if (strlen(*words) == tok->lexeme.n &&
+            memcmp(tok->lexeme.data, *words, tok->lexeme.n) == 0)
+            return true;
+    return false;
+}
+
+/// Returns a hint for the mistake at the current token, or NULL if the
+/// error doesn't match any known pattern.
+static char const *hint_for(ll_parser_t *p, err_ctx_t ctx, token_kind_t want)
+{
+    token_t const *tok = p->toks[p->pos];
+    token_t const *prev = p->pos > 0 ? p->toks[p->pos - 1] : NULL;
+    token_kind_t got = tok->kind;
+
+    if (got == TOK_EOF)
+        return "unexpected end of file; look for an unclosed `{` or `(`";
+
+    switch (ctx)
+    {
+        case CTX_TOKEN:
+            if (want == TOK_RPAREN && got == TOK_EQ)
+                return "`=` is assignment; did you mean `==`?";
+            if (want == TOK_RPAREN && got == TOK_LBRACE)
+                return "possibly a missing `)` before `{`";
+            if (want == TOK_LPAREN)
+                return "conditions and `read`/`write` arguments must be "
+                       "wrapped in parentheses";
+            if (want == TOK_LBRACE && is_stmt_start(got))
+                return "the body of `if`, `else` and `while` must be a "
+                       "`{ }` block";
+            if (want == TOK_IDENT && (got == TOK_COMMA || got == TOK_RPAREN))
+                return "doubled or trailing comma?";
+            break;
+
+        case CTX_EXPR:
+            if (got == TOK_RPAREN || got == TOK_RBRACE || got == TOK_COMMA)
+                return "empty or incomplete expression";
+            if (is_mul_op(got) || is_relational_op(got) || got == TOK_CARET ||
+                got == TOK_KW_AND || got == TOK_KW_OR)
+                return "two operators in a row, or an operand is missing";
+            break;
+
+        case CTX_STMT:
+            if (got == TOK_KW_ELSE)
+                return "`else` has no matching `if`";
+            if (got == TOK_RBRACE)
+                return "unmatched `}`";
+            if (got == TOK_LBRACE)
+                return "blocks are only allowed after `if`, `else` and "
+                       "`while`";
+            if (is_literal(got))
+                return "a statement cannot start with a literal";
+            break;
+
+        case CTX_TYPE:
+            if (lexeme_in(tok, FOREIGN_TYPES))
+                return "no such type; use `wnum`, `dnum`, `bool` or `char`";
+            if (got == TOK_IDENT)
+                return "declarations need a type before the name, e.g. "
+                       "`let wnum x = 0`";
+            break;
+
+        case CTX_ASSIGN_OP:
+            if (got == TOK_EQ_EQ)
+                return "`==` is comparison; did you mean `=`?";
+            if (lexeme_in(prev, FOREIGN_TYPES))
+                return "no such type; use `wnum`, `dnum`, `bool` or `char`";
+            if (lexeme_in(prev, FOREIGN_OUTPUT))
+                return "to print, use `write(...)`";
+            if (lexeme_in(prev, FOREIGN_INPUT))
+                return "to read input, use `read(...)`";
+            if (lexeme_in(prev, FOREIGN_ELIF))
+                return "use `else if`";
+            if (lexeme_in(prev, FOREIGN_LOOPS))
+                return "the only loop is `while (...) { ... }`";
+            if (got == TOK_IDENT)
+                return "two identifiers in a row; missing type or operator?";
+            break;
+    }
+
+    return NULL;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Error reporting                                                           */
+/* ------------------------------------------------------------------------- */
+
+/// Reports an error at the current token. Does not unwind.
+static void syntax_error(ll_parser_t *p, err_ctx_t ctx, token_kind_t want,
+                         char const *expected)
+{
+    // Only one report per token, so a failed recovery can't cascade.
+    bool dup = p->had_error && p->last_err_pos == p->pos;
+    p->had_error = true;
+    p->last_err_pos = p->pos;
+    if (dup)
+        return;
+
+    token_t const *tok = p->toks[p->pos];
+
+    char found[96];
+    if (tok->kind == TOK_EOF)
+        snprintf(found, sizeof(found), "end of file");
+    else
+        snprintf(found, sizeof(found), "`%.*s`", (int)tok->lexeme.n,
+                 tok->lexeme.data);
+
+    diag_t *d = diag_ctx_add(p->dctx, DIAG_ERROR, tok->span,
+                             "expected %s, found %s", expected, found);
+
+    char const *hint = hint_for(p, ctx, want);
+    if (d != NULL && hint != NULL)
+        diag_note(d, DIAG_DET_HELP, tok->span, "%s", hint);
+}
+
+/// Reports an error and unwinds to the innermost recovery point.
+_Noreturn static void syntax_error_fatal(ll_parser_t *p, err_ctx_t ctx,
+                                         token_kind_t want,
+                                         char const *expected)
+{
+    syntax_error(p, ctx, want, expected);
+    longjmp(*p->on_error, 1);
+}
+
+/// Consumes the current token as a leaf of `parent`.
+static void shift(ll_parser_t *p, pt_node_t *parent)
+{
+    pt_add_child(parent, pt_new_leaf(p->tree, p->toks[p->pos]));
+    if (p->toks[p->pos]->kind != TOK_EOF)
+        ++p->pos;
+}
+
+static void expect(ll_parser_t *p, pt_node_t *parent, token_kind_t kind)
+{
+    if (peek(p) != kind)
+    {
+        char expected[64];
+        terminal_desc(expected, sizeof(expected), kind);
+        syntax_error_fatal(p, CTX_TOKEN, kind, expected);
+    }
+
+    shift(p, parent);
+}
+
+/// Parses a nonterminal deriving a single token, e.g. `<add_op> ::= "+"`.
+static pt_node_t *token_rule(ll_parser_t *p, gsym_t nt)
+{
+    pt_node_t *node = pt_new_node(p->tree, nt);
+    shift(p, node);
+    return node;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Panic-mode recovery                                                       */
+/* ------------------------------------------------------------------------- */
+
+/// A token that very likely begins a fresh statement. A bare identifier only
+/// counts when it's followed by an assignment operator, since identifiers
+/// also show up in the middle of expressions.
+static bool is_sync_start(ll_parser_t *p)
+{
+    token_kind_t k = peek(p);
+
+    // `else if` is part of the previous statement, not a new one.
+    if (k == TOK_KW_IF && p->pos > 0 &&
+        p->toks[p->pos - 1]->kind == TOK_KW_ELSE)
+        return false;
+
+    if (k == TOK_IDENT)
+        return is_assign_op(p->toks[p->pos + 1]->kind); // EOF is never IDENT
+
+    return k != TOK_IDENT && is_stmt_start(k);
+}
+
+/// Discards tokens until a safe place to resume: the start of a statement,
+/// the `}` closing the current block, or EOF. Nested `{ ... }` groups are
+/// skipped whole. Always consumes at least the token at `start` if the
+/// parser hasn't moved past it, so the caller can't loop forever.
+static void synchronize(ll_parser_t *p, size_t start)
+{
+    int depth = 0;
+
+    while (peek(p) != TOK_EOF)
+    {
+        token_kind_t k = peek(p);
+
+        if (k == TOK_LBRACE)
+            ++depth;
+        else if (k == TOK_RBRACE)
+        {
+            if (depth == 0)
+                break; // belongs to the enclosing block
+            --depth;
+        }
+        else if (depth == 0 && p->pos > start && is_sync_start(p))
+            break;
+
+        ++p->pos;
+    }
+}
+
+/// Reports a token that can't start a statement and skips past it.
+static void skip_unexpected(ll_parser_t *p)
+{
+    size_t start = p->pos;
+    syntax_error(p, CTX_STMT, NO_KIND, "a statement");
+
+    if (peek(p) == TOK_RBRACE) // stray `}` at top level
+        ++p->pos;
+    else
+        synchronize(p, start);
+}
+
 static pt_node_t *stmt(ll_parser_t *p);
 static pt_node_t *expr(ll_parser_t *p);
 static pt_node_t *unary_expr(ll_parser_t *p);
+
+/// Parses one statement. On a syntax error the diagnostic has already been
+/// recorded; this skips to the next statement boundary and returns NULL so
+/// the caller can simply drop the broken statement and keep going.
+///
+/// Note: the half-built subtree is not attached anywhere. This assumes
+/// `pt_new_*` allocates from `p->tree` (arena), so nothing leaks.
+static pt_node_t *stmt_or_recover(ll_parser_t *p)
+{
+    jmp_buf *saved = p->on_error;
+    jmp_buf here;
+    size_t start = p->pos;
+    pt_node_t *volatile node = NULL;
+
+    p->on_error = &here;
+    if (setjmp(here) == 0)
+        node = stmt(p);
+    else
+        synchronize(p, start);
+    p->on_error = saved;
+
+    return node;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Grammar                                                                   */
+/* ------------------------------------------------------------------------- */
 
 // <ident> ::= IDENT
 static pt_node_t *ident(ll_parser_t *p)
@@ -128,7 +378,7 @@ static pt_node_t *literal(ll_parser_t *p)
             lit = NT_STRING_LIT;
             break;
         default:
-            syntax_error(p, "a literal");
+            syntax_error_fatal(p, CTX_EXPR, NO_KIND, "a literal");
     }
 
     pt_node_t *node = pt_new_node(p->tree, NT_LITERAL);
@@ -160,7 +410,7 @@ static pt_node_t *primary(ll_parser_t *p)
             expect(p, node, TOK_RPAREN);
             break;
         default:
-            syntax_error(p, "an expression");
+            syntax_error_fatal(p, CTX_EXPR, NO_KIND, "an expression");
     }
 
     return node;
@@ -301,18 +551,27 @@ static pt_node_t *bool_expr(ll_parser_t *p)
 }
 
 // <blk> ::= "{" { <stmt> } "}"
+//
+// Recovers per statement: a broken statement is dropped and parsing resumes
+// at the next one, so several errors in one block are all reported.
 static pt_node_t *blk(ll_parser_t *p)
 {
     pt_node_t *node = pt_new_node(p->tree, NT_BLK);
     expect(p, node, TOK_LBRACE);
 
-    while (is_stmt_start(peek(p)))
-        pt_add_child(node, stmt(p));
+    while (peek(p) != TOK_RBRACE && peek(p) != TOK_EOF)
+    {
+        if (is_stmt_start(peek(p)))
+        {
+            pt_node_t *s = stmt_or_recover(p);
+            if (s != NULL)
+                pt_add_child(node, s);
+        }
+        else
+            skip_unexpected(p);
+    }
 
-    if (peek(p) != TOK_RBRACE)
-        syntax_error(p, "a statement or `}`");
-    shift(p, node);
-
+    expect(p, node, TOK_RBRACE); // fatal at EOF: "unclosed `{`" hint
     return node;
 }
 
@@ -386,7 +645,7 @@ static pt_node_t *cond_stmt(ll_parser_t *p)
     else if (peek(p) == TOK_LBRACE)
         pt_add_child(node, blk(p));
     else
-        syntax_error(p, "`if` or `{`");
+        syntax_error_fatal(p, CTX_TOKEN, NO_KIND, "`if` or `{`");
 
     return node;
 }
@@ -426,7 +685,8 @@ static pt_node_t *decl_stmt(ll_parser_t *p)
         shift(p, node);
 
     if (!is_type(peek(p)))
-        syntax_error(p, "a type (`wnum`, `dnum`, `bool` or `char`)");
+        syntax_error_fatal(p, CTX_TYPE, NO_KIND,
+                           "a type (`wnum`, `dnum`, `bool` or `char`)");
     pt_add_child(node, token_rule(p, NT_TYPE));
 
     pt_add_child(node, decl_assign(p));
@@ -446,8 +706,9 @@ static pt_node_t *assign_stmt(ll_parser_t *p)
     pt_add_child(node, ident(p));
 
     if (!is_assign_op(peek(p)))
-        syntax_error(p, "an assignment operator (`=`, `+=`, `-=`, `*=`, `/=` "
-                        "or `//=`)");
+        syntax_error_fatal(p, CTX_ASSIGN_OP, NO_KIND,
+                           "an assignment operator (`=`, `+=`, `-=`, `*=`, "
+                           "`/=` or `//=`)");
     pt_add_child(node, token_rule(p, NT_ASSIGN_OP));
     pt_add_child(node, expr(p));
 
@@ -474,7 +735,7 @@ static pt_node_t *stmt(ll_parser_t *p)
     else if (kind == TOK_IDENT)
         pt_add_child(node, assign_stmt(p));
     else
-        syntax_error(p, "a statement");
+        syntax_error_fatal(p, CTX_STMT, NO_KIND, "a statement");
 
     return node;
 }
@@ -486,34 +747,45 @@ static pt_node_t *program(ll_parser_t *p)
     pt_node_t *node = pt_new_node(p->tree, NT_PROGRAM);
 
     pt_node_t *list = pt_new_node(p->tree, NT_STMT_LIST);
-    while (is_stmt_start(peek(p)))
-        pt_add_child(list, stmt(p));
+    while (peek(p) != TOK_EOF)
+    {
+        if (is_stmt_start(peek(p)))
+        {
+            pt_node_t *s = stmt_or_recover(p);
+            if (s != NULL)
+                pt_add_child(list, s);
+        }
+        else
+            skip_unexpected(p);
+    }
     pt_add_child(node, list);
-
-    if (peek(p) != TOK_EOF)
-        syntax_error(p, "a statement");
 
     return node;
 }
 
-bool ll_parse(parse_tree_t *tree, char const *file_path,
+/// Returns true if the program parsed without any syntax error. On false,
+/// every error found has been reported to `dctx`, and `tree->root` (if set)
+/// is incomplete and must not be used for later phases.
+bool ll_parse(diag_ctx_t *dctx, parse_tree_t *tree, string_slice_t file_path,
               token_t const *const *toks, size_t n)
 {
-    ll_parser_t p = {
-        .tree = tree, .file_path = file_path, .toks = toks, .n = n, .pos = 0};
+    jmp_buf top;
+    ll_parser_t p = {.dctx = dctx,
+                     .tree = tree,
+                     .file_path = file_path,
+                     .toks = toks,
+                     .n = n,
+                     .pos = 0,
+                     .on_error = &top,
+                     .had_error = false,
+                     .last_err_pos = (size_t)-1};
 
-    diag_list_new(&p.diags, file_path);
-
-    if (setjmp(p.on_error) != 0)
-    {
-        diag_list_free(&p.diags);
+    // Safety net: every statement has its own recovery point, so this should
+    // only fire for an error outside any statement.
+    if (setjmp(top) != 0)
         return false;
-    }
 
     tree->root = program(&p);
 
-    diag_list_print(&p.diags, stderr);
-    diag_list_free(&p.diags);
-
-    return true;
+    return !p.had_error;
 }
