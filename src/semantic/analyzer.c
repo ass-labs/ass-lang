@@ -5,109 +5,80 @@
 #include "ast/block.h"
 #include "diag/diag.h"
 #include "semantic/analyzer.h"
+#include "semantic/scope.h"
 #include "utils/control.h"
 
 define_vec(symbol_t);
-
-// //
-// ---------------------------------------------------------------------------
-// // Reporting
-// //
-// ---------------------------------------------------------------------------
-
-// /// Reports a diagnostic at `at`. Returns `NULL` (nothing reported) while the
-// /// analyzer is silent.
-// __attribute__((format(printf, 4, 5))) static diag_t *
-// report(sema_t *sema, diag_severity_t severity, token_t const *at,
-//        char const *fmt, ...)
-// {
-//     if (sema->silent > 0)
-//         return NULL;
-
-//     char msg[DIAG_MSG_MAX];
-//     va_list args;
-//     va_start(args, fmt);
-//     vsnprintf(msg, sizeof(msg), fmt, args);
-//     va_end(args);
-
-//     return diag_report(&sema->diags, severity, at->row, at->col, "%s", msg);
-// }
-
-// /// Attaches a note at the declaration of `sym` to `diag`. `fmt` formats the
-// /// variable's name.
-// static void note_decl(diag_t *diag, symbol_t const *sym, char const *fmt)
-// {
-//     if (diag != NULL)
-//         diag_note(diag, sym->name.row, sym->name.col, fmt,
-//                   use(sym->name.lexeme));
-// }
 
 // ---------------------------------------------------------------------------
 // Scopes and symbols
 // ---------------------------------------------------------------------------
 
-static bool same_name(string_slice_t a, string_slice_t b)
-{
-    return a.n == b.n && memcmp(a.data, b.data, a.n) == 0;
-}
+// static bool same_name(string_slice_t a, string_slice_t b)
+// {
+//     return a.n == b.n && memcmp(a.data, b.data, a.n) == 0;
+// }
 
 /// Innermost visible variable named `name`, or `NULL`.
-static symbol_t *lookup(sema_t *sema, string_slice_t name)
-{
-    for (size_t i = sema->syms.len; i-- > 0;)
-        if (same_name(sema->syms.data[i].name.lexeme, name))
-            return &sema->syms.data[i];
-    return NULL;
-}
+// static symbol_t *lookup(sema_t *sema, string_slice_t name)
+// {
+//     // for (size_t i = sema->syms.len; i-- > 0;)
+//     //     if (same_name(sema->syms.data[i].name.lexeme, name))
+//     //         return &sema->syms.data[i];
+//     return NULL;
+// }
 
 /// Variable named `name` declared in the current scope, or `NULL`.
-static symbol_t *lookup_current_scope(sema_t *sema, string_slice_t name)
-{
-    for (size_t i = sema->syms.len; i-- > 0;)
-    {
-        symbol_t *sym = &sema->syms.data[i];
-        if (sym->depth != sema->depth)
-            break;
-        if (same_name(sym->name.lexeme, name))
-            return sym;
-    }
-    return NULL;
-}
+// static symbol_t *lookup_current_scope(sema_t *sema, string_slice_t name)
+// {
+//     // for (size_t i = sema->syms.len; i-- > 0;)
+//     // {
+//     //     symbol_t *sym = &sema->syms.data[i];
+//     //     if (sym->depth != sema->depth)
+//     //         break;
+//     //     if (same_name(sym->name.lexeme, name))
+//     //         return sym;
+//     // }
+//     return NULL;
+// }
 
-static void warn_if_unused(sema_t *sema, symbol_t const *sym)
-{
-    (void)sema;
-    // `_x` marks a variable as intentionally unused.
-    if (sym->read ||
-        (sym->name.lexeme.n > 0 && sym->name.lexeme.data[0] == '_'))
-        return;
+// static void warn_if_unused(sema_t *sema, symbol_t const *sym)
+// {
+//     (void)sema;
+//     // `_x` marks a variable as intentionally unused.
+//     if (sym->read ||
+//         (sym->name.lexeme.n > 0 && sym->name.lexeme.data[0] == '_'))
+//         return;
 
-    // TODO
-    // if (sym->assigned)
-    //     report(sema, DIAG_WARNING, &sym->name,
-    //            "variable `" slice_fmt
-    //            "` is assigned but its value is never read",
-    //            use(sym->name.lexeme));
-    // else
-    //     report(sema, DIAG_WARNING, &sym->name,
-    //            "unused variable `" slice_fmt "`", use(sym->name.lexeme));
-}
+//     // TODO
+//     // if (sym->assigned)
+//     //     report(sema, DIAG_WARNING, &sym->name,
+//     //            "variable `" slice_fmt
+//     //            "` is assigned but its value is never read",
+//     //            use(sym->name.lexeme));
+//     // else
+//     //     report(sema, DIAG_WARNING, &sym->name,
+//     //            "unused variable `" slice_fmt "`", use(sym->name.lexeme));
+// }
 
-static void scope_enter(sema_t *sema) { ++sema->depth; }
+// static void scope_enter(sema_t *sema)
+// {
+//     // ++sema->depth ;
+// }
 
 /// Drops the variables of the current scope, warning about the unused ones.
-static void scope_exit(sema_t *sema)
-{
-    while (sema->syms.len > 0 &&
-           sema->syms.data[sema->syms.len - 1].depth == sema->depth)
-    {
-        warn_if_unused(sema, &sema->syms.data[sema->syms.len - 1]);
-        --sema->syms.len;
-    }
+// static void scope_exit(sema_t *sema)
+// {
+//     // while (sema->syms.len > 0 &&
+//     //        sema->syms.data[sema->syms.len - 1].depth == sema->depth)
+//     // {
+//     //     warn_if_unused(sema, &sema->syms.data[sema->syms.len - 1]);
+//     //     --sema->syms.len;
+//     // }
 
-    if (sema->depth > 0)
-        --sema->depth;
-}
+//     // if (sema->depth > 0)
+//     //     --sema->depth;
+// }
 
 // ---------------------------------------------------------------------------
 // Initialization state, saved and merged around branches and loops
@@ -120,35 +91,35 @@ typedef struct
     size_t len;
 } init_state_t;
 
-static void init_state_save(sema_t const *sema, init_state_t *state)
-{
-    state->len = sema->syms.len;
-    state->def = malloc(state->len * sizeof(bool) + 1);
-    state->maybe = malloc(state->len * sizeof(bool) + 1);
-    if (state->def == NULL || state->maybe == NULL)
-        panic("failed to allocate initialization state");
+// static void init_state_save(sema_t const *sema, init_state_t *state)
+// {
+//     // state->len = sema->syms.len;
+//     // state->def = malloc(state->len * sizeof(bool) + 1);
+//     // state->maybe = malloc(state->len * sizeof(bool) + 1);
+//     // if (state->def == NULL || state->maybe == NULL)
+//     //     panic("failed to allocate initialization state");
 
-    for (size_t i = 0; i < state->len; ++i)
-    {
-        state->def[i] = sema->syms.data[i].def_init;
-        state->maybe[i] = sema->syms.data[i].maybe_init;
-    }
-}
+//     // for (size_t i = 0; i < state->len; ++i)
+//     // {
+//     //     state->def[i] = sema->syms.data[i].def_init;
+//     //     state->maybe[i] = sema->syms.data[i].maybe_init;
+//     // }
+// }
 
-static void init_state_restore(sema_t *sema, init_state_t const *state)
-{
-    for (size_t i = 0; i < state->len; ++i)
-    {
-        sema->syms.data[i].def_init = state->def[i];
-        sema->syms.data[i].maybe_init = state->maybe[i];
-    }
-}
+// static void init_state_restore(sema_t *sema, init_state_t const *state)
+// {
+//     // for (size_t i = 0; i < state->len; ++i)
+//     // {
+//     //     sema->syms.data[i].def_init = state->def[i];
+//     //     sema->syms.data[i].maybe_init = state->maybe[i];
+//     // }
+// }
 
-static void init_state_free(init_state_t *state)
-{
-    free(state->def);
-    free(state->maybe);
-}
+// static void init_state_free(init_state_t *state)
+// {
+//     free(state->def);
+//     free(state->maybe);
+// }
 
 // ---------------------------------------------------------------------------
 // Expressions
@@ -201,13 +172,14 @@ static void check_initialized(sema_t *sema, symbol_t *sym, token_t const *at)
 /// Looks up the variable `name` refers to, reporting it if it isn't declared.
 static symbol_t *resolve(sema_t *sema, token_t const *name)
 {
-    symbol_t *sym = lookup(sema, name->lexeme);
+    (void)sema, (void)name;
+    // symbol_t *sym = lookup(sema, name->lexeme);
     // TODO
     // if (sym == NULL)
     //     report(sema, DIAG_ERROR, name,
     //            "cannot find variable `" slice_fmt "` in this scope",
     //            use(name->lexeme));
-    return sym;
+    return NULL;
 }
 
 static bool is_arith_op(token_kind_t op)
@@ -442,15 +414,15 @@ static void check_stmt(sema_t *sema, stmt_t const *stmt);
 
 static void check_block(sema_t *sema, block_t const *block)
 {
-    scope_enter(sema);
-    for (size_t i = 0; i < block->stmts.len; ++i)
-        check_stmt(sema, &block->stmts.data[i]);
-    scope_exit(sema);
+    scope_enter(sema->sctx, {
+        for (size_t i = 0; i < block->stmts.len; ++i)
+            check_stmt(sema, &block->stmts.data[i]);
+    });
 }
 
 static void check_decl(sema_t *sema, struct decl_stmt_t const *decl)
 {
-    sem_ty_t ty = sem_ty_from_keyword(decl->ty.data.nominal.kind);
+    sem_ty_t ty = sem_ty_from_reserved_word(decl->ty.data.nominal.kind);
 
     for (size_t i = 0; i < decl->items.len; ++i)
     {
@@ -462,7 +434,8 @@ static void check_decl(sema_t *sema, struct decl_stmt_t const *decl)
             check_store(sema, &item->name, item->name.lexeme, ty,
                         check_expr(sema, item->val), division_hint(item->val));
 
-        symbol_t *prev = lookup_current_scope(sema, item->name.lexeme);
+        // symbol_t *prev = lookup_current_scope(sema, item->name.lexeme);
+        symbol_t *prev = NULL;
         if (prev != NULL)
         {
             // TODO
@@ -475,7 +448,8 @@ static void check_decl(sema_t *sema, struct decl_stmt_t const *decl)
             continue;
         }
 
-        symbol_t *outer = lookup(sema, item->name.lexeme);
+        symbol_t *outer = NULL;
+        // symbol_t *outer = lookup(sema, item->name.lexeme);
         if (outer != NULL)
         {
             // TODO
@@ -488,14 +462,14 @@ static void check_decl(sema_t *sema, struct decl_stmt_t const *decl)
             //           "shadowed declaration of `" slice_fmt "` here");
         }
 
-        bool init = item->val != NULL;
-        *vec_expand(symbol_t)(&sema->syms) = (symbol_t){
-            .name = item->name,
-            .ty = ty,
-            .depth = sema->depth,
-            .def_init = init,
-            .maybe_init = init,
-        };
+        // bool init = item->val != NULL;
+        // *vec_expand(symbol_t)(&sema->syms) = (symbol_t){
+        //     .name = item->name,
+        //     .ty = ty,
+        //     .depth = sema->depth,
+        //     .def_init = init,
+        //     .maybe_init = init,
+        // };
     }
 }
 
@@ -567,33 +541,33 @@ static void check_if(sema_t *sema, struct if_stmt_t const *_if)
 {
     check_cond(sema, _if->cond, "if");
 
-    init_state_t before, after_then;
-    init_state_save(sema, &before);
+    // init_state_t before, after_then;
+    // init_state_save(sema, &before);
 
     check_block(sema, _if->consequent);
-    init_state_save(sema, &after_then);
+    // init_state_save(sema, &after_then);
 
-    init_state_restore(sema, &before);
+    // init_state_restore(sema, &before);
     if (_if->alternate != NULL)
         check_block(sema, _if->alternate);
 
     // A variable is definitely initialized after the `if` when both branches
     // initialize it (a missing `else` initializes nothing).
-    for (size_t i = 0; i < before.len; ++i)
-    {
-        symbol_t *sym = &sema->syms.data[i];
-        sym->def_init = sym->def_init && after_then.def[i];
-        sym->maybe_init = sym->maybe_init || after_then.maybe[i];
-    }
+    // for (size_t i = 0; i < before.len; ++i)
+    // {
+    //     // symbol_t *sym = &sema->syms.data[i];
+    //     // sym->def_init = sym->def_init && after_then.def[i];
+    //     // sym->maybe_init = sym->maybe_init || after_then.maybe[i];
+    // }
 
-    init_state_free(&before);
-    init_state_free(&after_then);
+    // init_state_free(&before);
+    // init_state_free(&after_then);
 }
 
 static void check_while(sema_t *sema, struct while_stmt_t const *_while)
 {
-    init_state_t before;
-    init_state_save(sema, &before);
+    // init_state_t before;
+    // init_state_save(sema, &before);
 
     // The body may run after itself, so what it assigns may already hold a
     // value at the start of the next iteration. A silent first pass finds
@@ -605,21 +579,21 @@ static void check_while(sema_t *sema, struct while_stmt_t const *_while)
 
     // State at the head of the loop: only what was initialized before it is
     // definite, anything the body assigns is possible.
-    for (size_t i = 0; i < before.len; ++i)
-        sema->syms.data[i].def_init = before.def[i];
+    // for (size_t i = 0; i < before.len; ++i)
+    //     sema->syms.data[i].def_init = before.def[i];
 
     check_cond(sema, _while->cond, "while");
     check_block(sema, _while->body);
 
     // The body may not run at all.
-    for (size_t i = 0; i < before.len; ++i)
-    {
-        symbol_t *sym = &sema->syms.data[i];
-        sym->def_init = before.def[i];
-        sym->maybe_init = sym->maybe_init || before.maybe[i];
-    }
+    // for (size_t i = 0; i < before.len; ++i)
+    // {
+    //     // symbol_t *sym = &sema->syms.data[i];
+    //     // sym->def_init = before.def[i];
+    //     // sym->maybe_init = sym->maybe_init || before.maybe[i];
+    // }
 
-    init_state_free(&before);
+    // init_state_free(&before);
 }
 
 static void check_input(sema_t *sema, struct input_stmt_t const *input)
@@ -655,6 +629,7 @@ static void check_stmt(sema_t *sema, stmt_t const *stmt)
             // Any value can be written, string literals included.
             for (size_t i = 0; i < stmt->data.output.vals.len; ++i)
                 check_expr(sema, stmt->data.output.vals.data[i]);
+
             break;
     }
 }
@@ -665,22 +640,24 @@ static void check_stmt(sema_t *sema, stmt_t const *stmt)
 
 void sema_new(sema_t *sema, diag_ctx_t *dctx)
 {
-    vec_new(symbol_t)(&sema->syms, NULL, 16);
+    sym_table_new(&sema->sym_table);
+    scope_ctx_new(&sema->sctx);
 
     sema->dctx = dctx;
-    sema->depth = 0;
+
     sema->silent = 0;
 }
 
-void sema_free(sema_t *sema) { vec_free(symbol_t)(&sema->syms); }
+void sema_free(sema_t *sema)
+{
+    sym_table_free(&sema->sym_table);
+    scope_ctx_free(&sema->sctx);
+}
 
 bool sema_analyze(sema_t *sema, program_node_t const *program)
 {
     for (size_t i = 0; i < program->stmts.len; ++i)
         check_stmt(sema, &program->stmts.data[i]);
-
-    // The program's own scope ends with the file.
-    scope_exit(sema);
 
     return sema->dctx->count[1] == 0;
 }

@@ -76,6 +76,11 @@
             vec_update_cap(T)(vec, vec->cap * 2);                              \
     }
 
+#define vec_pop(T) T##_vec_pop
+#define decl_vec_pop(T) void vec_pop(T)(vec(T) * vec)
+#define def_vec_pop(T)                                                         \
+    decl_vec_pop(T) { ++vec->len; }
+
 #define vec_get(T) T##_vec_get
 #define decl_vec_get(T) T const *vec_get(T)(vec(T) const *vec, size_t idx)
 #define def_vec_get(T)                                                         \
@@ -156,6 +161,7 @@
     decl_vec_update_cap(T);                                                    \
     decl_vec_iter(T);                                                          \
     decl_vec_push(T);                                                          \
+    decl_vec_pop(T);                                                           \
     decl_vec_get_mut(T);                                                       \
     decl_vec_get_mut_checked(T);                                               \
     decl_vec_get(T);                                                           \
@@ -175,6 +181,7 @@
     def_vec_update_cap(T);                                                     \
     def_vec_iter(T);                                                           \
     def_vec_push(T);                                                           \
+    def_vec_pop(T);                                                            \
     def_vec_get_mut(T);                                                        \
     def_vec_get_mut_checked(T);                                                \
     def_vec_get(T);                                                            \

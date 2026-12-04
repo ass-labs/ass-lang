@@ -7,6 +7,8 @@
 #include "ast/program.h"
 #include "core/collection/vec.h"
 #include "diag/diag.h"
+#include "semantic/scope.h"
+#include "semantic/symbol.h"
 #include "semantic/types.h"
 
 /// A declared variable, alive while its scope is being analyzed.
@@ -35,10 +37,18 @@ declare_vec(symbol_t);
 
 typedef struct
 {
-    /// Scope stack: the variables of the innermost scope are last.
-    vec(symbol_t) syms;
+    /// Scope context: the context of the scopes where the scopes
+    /// and the scope stack of the program are stored.
+    scope_ctx_t sctx;
+
+    /// Symbol table: the unified storage for all symbols
+    /// created in the program.
+    sym_table_t sym_table;
+    // vec(symbol_t) syms;
+
     diag_ctx_t *dctx;
-    uint32_t depth;
+
+    // uint32_t depth;
     /// While positive, diagnostics are not reported (used for the first pass
     /// over loop bodies).
     uint32_t silent;

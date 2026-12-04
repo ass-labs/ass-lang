@@ -21,7 +21,7 @@ char const *sem_ty_name(sem_ty_t ty)
     return "?";
 }
 
-sem_ty_t sem_ty_from_keyword(token_kind_t kind)
+sem_ty_t sem_ty_from_reserved_word(token_kind_t kind)
 {
     switch (kind)
     {
