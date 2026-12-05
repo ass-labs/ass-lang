@@ -15,6 +15,11 @@ typedef struct
     expr_t *val;
 } decl_item_t;
 
+static inline span_t decl_item_span(decl_item_t const *item)
+{
+    return span_merge(item->name.span, item->val->span);
+}
+
 declare_vec(decl_item_t);
 
 void decl_item_free(decl_item_t *item);
@@ -23,17 +28,22 @@ typedef struct
 {
     union stmt_data_t
     {
-        /// `[let] <ty> a = 1, b`
+        /// `[let] <ty> a = 1, b`, where `<ty>` may be an array type such as
+        /// `wnum[]` or `wnum[3][4]`. The declaration owns `ty` (release it
+        /// with `ty_free`).
         struct decl_stmt_t
         {
-            ty_t ty;
+            n_ty_t ty;
             vec(decl_item_t) items;
         } decl;
 
-        /// `x = <val>`, `x += <val>`, ...
+        /// `x = <val>`, `xs[i] += <val>`, ...
         struct assign_stmt_t
         {
-            token_t target, op;
+            /// An lvalue: an identifier, or an index chain rooted at one
+            /// (`expr_is_lvalue`).
+            expr_t *target;
+            token_t op;
             expr_t *val;
         } assign;
 
@@ -54,10 +64,10 @@ typedef struct
             struct block_t *body;
         } _while;
 
-        /// `read(a, b)`
+        /// `read(a, xs[i])`. Every target is an lvalue.
         struct input_stmt_t
         {
-            vec(token_t) targets;
+            vec(expr_ptr_t) targets;
         } input;
 
         /// `write("x = ", x)`
@@ -76,6 +86,8 @@ typedef struct
         STMT_INPUT,
         STMT_OUTPUT,
     } kind;
+
+    span_t span;
 } stmt_t;
 
 typedef enum stmt_kind_t stmt_kind_t;

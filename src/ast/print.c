@@ -32,6 +32,48 @@ static void write_expr(FILE *out, expr_t const *expr)
             write_expr(out, expr->data.binary.rhs);
             fputc(')', out);
             break;
+        // `xs[i][j]` => (index (index xs i) j)
+        case EXPR_INDEX:
+            fputs("(index ", out);
+            write_expr(out, expr->data.index.base);
+            fputc(' ', out);
+            write_expr(out, expr->data.index.index);
+            fputc(')', out);
+            break;
+        // `[1, 2]` => (array-lit 1 2), `[]` => (array-lit)
+        case EXPR_ARRAY_LIT:
+            fputs("(array-lit", out);
+            for (size_t i = 0; i < expr->data.array_lit.elems.len; ++i)
+            {
+                fputc(' ', out);
+                write_expr(out, expr->data.array_lit.elems.data[i]);
+            }
+            fputc(')', out);
+            break;
+    }
+}
+
+// `wnum`           => wnum
+// `wnum[]`         => (array wnum)
+// `wnum[3]`        => (array wnum 3)
+// `wnum[3][4]`     => (array (array wnum 4) 3)
+static void write_ty(FILE *out, n_ty_t const *ty)
+{
+    switch (ty->kind)
+    {
+        case N_TY_NOMINAL:
+            write_token(out, &ty->data.nominal);
+            break;
+        case N_TY_ARRAY:
+            fputs("(array ", out);
+            write_ty(out, ty->data.array.elem);
+            if (ty->data.array.size != NULL)
+            {
+                fputc(' ', out);
+                write_expr(out, ty->data.array.size);
+            }
+            fputc(')', out);
+            break;
     }
 }
 
@@ -61,7 +103,7 @@ static void write_stmt(FILE *out, stmt_t const *stmt, size_t depth)
         {
             struct decl_stmt_t const *decl = &stmt->data.decl;
             fputs("(decl ", out);
-            write_token(out, &decl->ty.data.nominal);
+            write_ty(out, &decl->ty);
 
             for (size_t i = 0; i < decl->items.len; ++i)
             {
@@ -86,7 +128,7 @@ static void write_stmt(FILE *out, stmt_t const *stmt, size_t depth)
 
         case STMT_ASSIGN:
             fputs("(assign ", out);
-            write_token(out, &stmt->data.assign.target);
+            write_expr(out, stmt->data.assign.target);
             fputc(' ', out);
             write_token(out, &stmt->data.assign.op);
             fputc(' ', out);
@@ -120,7 +162,7 @@ static void write_stmt(FILE *out, stmt_t const *stmt, size_t depth)
             for (size_t i = 0; i < stmt->data.input.targets.len; ++i)
             {
                 fputc(' ', out);
-                write_token(out, &stmt->data.input.targets.data[i]);
+                write_expr(out, stmt->data.input.targets.data[i]);
             }
             fputc(')', out);
             break;

@@ -27,7 +27,7 @@ void stmt_free(stmt_t *stmt)
             block_free(stmt->data._while.body);
             break;
         case STMT_INPUT:
-            vec_free(token_t)(&stmt->data.input.targets);
+            vec_free(expr_ptr_t)(&stmt->data.input.targets);
             break;
         case STMT_OUTPUT:
             vec_free(expr_ptr_t)(&stmt->data.output.vals);

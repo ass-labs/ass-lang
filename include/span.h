@@ -13,6 +13,8 @@ typedef struct
     uint16_t len;
 } span_t;
 
+span_t span_merge(span_t self, span_t other);
+
 typedef struct
 {
     uint32_t row, col;
