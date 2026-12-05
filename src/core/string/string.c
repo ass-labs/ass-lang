@@ -179,6 +179,7 @@ bool string_appendf(string_t *str, const char *fmt, ...)
 
 bool string_vformat(string_t *str, const char *fmt, va_list ap)
 {
+    string_init_wcap(str, 8);
     str->len = 0;
     if (str->data)
         str->data[0] = '\0';
