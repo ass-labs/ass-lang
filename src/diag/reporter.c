@@ -85,7 +85,9 @@ void snippet_print_with(vec(string_slice_t) * lines, pos_range_t range,
                 line_no, RESET, rgb_fg("", "75;75;75"), RESET, (int)s.n,
                 s.data);
 
-        string_repeat(&pointer, '^', s.n - (i == 0 ? range.from.col - 1 : 0));
+        string_repeat(&pointer, '^',
+                      (i == snippet.n - 1 ? range.to.col : s.n) -
+                          (i == 0 ? range.from.col : 0));
 
         println(" %*s  %s|%s  %*s%s%s%s", digit_n, "", rgb_fg("", "75;75;75"),
                 RESET, i == 0 ? range.from.col - 1 : 0, "", color, pointer.data,
@@ -125,11 +127,11 @@ void cli_reporter_report(cli_reporter_t *reporter)
         string_slice_lines(to_slice(&reporter->program->src), &lines);
         pos_range_t range = span_to_pos_range_with(diag->span, &lines);
 
-        println("%s%s:%u:%u:%s %s: %s", rgb_fg("", "75;75;75"), sliced.data,
-                range.from.row, range.from.col, RESET,
+        println("%s: %s%s\n%s ==> %s:%u:%u:%s",
                 diag->severity == DIAG_ERROR ? RED "error" RESET
                                              : YELLOW "warning" RESET,
-                highlighted.data);
+                highlighted.data, RESET, rgb_fg("", "75;75;75"), sliced.data,
+                range.from.row, range.from.col, RESET);
 
         snippet_print_with(&lines, range, color);
 
@@ -138,15 +140,15 @@ void cli_reporter_report(cli_reporter_t *reporter)
             drop(string_free) string_t h_det_msg;
             highlight_message(&h_det_msg, det_color, to_slice(&det->message));
 
-            println("%s ==> %s:%s %s", det_color,
+            pos_range_t det_range = span_to_pos_range_with(det->span, &lines);
+
+            println("%s == %s:%s %s\n%s => %s:%u:%u%s", det_color,
                     det->kind == DIAG_DET_NOTE ? "note" : "help", RESET,
-                    h_det_msg.data);
+                    h_det_msg.data, rgb_fg("", "75;75;75"), sliced.data,
+                    det_range.from.row, det_range.from.col, RESET);
 
             if (!span_eq(diag->span, det->span))
-            {
-                pos_range_t range = span_to_pos_range_with(det->span, &lines);
-                snippet_print_with(&lines, range, det_color);
-            }
+                snippet_print_with(&lines, det_range, det_color);
         });
 
         // TODO: print subdiagnostics

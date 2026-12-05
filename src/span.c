@@ -8,7 +8,7 @@ span_t span_merge(span_t self, span_t other)
 {
     uint32_t start = min(self.offset, other.offset),
              end = max(self.offset + self.len, other.offset + other.len);
-    return (span_t){.offset = start, .len = (end - start) + 1};
+    return (span_t){.offset = start, .len = end - start};
 }
 
 static void offset_to_pos(vec(string_slice_t) const *lines, uint32_t offset,
