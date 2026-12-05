@@ -7,6 +7,8 @@
 #include "core/string/slice.h"
 #include "core/string/string.h"
 
+#define span_eq(a, b) ((a).offset == (b).offset && (a).len == (b).len)
+
 typedef struct
 {
     uint32_t offset;

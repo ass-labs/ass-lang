@@ -139,10 +139,14 @@ void cli_reporter_report(cli_reporter_t *reporter)
             highlight_message(&h_det_msg, det_color, to_slice(&det->message));
 
             println("%s ==> %s:%s %s", det_color,
-                    det->kind == DIAG_DET_NOTE ? "note"
-                    : DIAG_DET_HELP            ? "help"
-                                               : "hint",
-                    RESET, h_det_msg.data);
+                    det->kind == DIAG_DET_NOTE ? "note" : "help", RESET,
+                    h_det_msg.data);
+
+            if (!span_eq(diag->span, det->span))
+            {
+                pos_range_t range = span_to_pos_range_with(det->span, &lines);
+                snippet_print_with(&lines, range, det_color);
+            }
         });
 
         // TODO: print subdiagnostics
