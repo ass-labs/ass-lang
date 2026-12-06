@@ -41,6 +41,8 @@ struct n_ty_t
         N_TY_NOMINAL, // wnum, dnum, bool, char (resolved by name in sema)
         N_TY_ARRAY,   // T[] or T[N]
     } kind;
+
+    span_t span;
 };
 
 typedef enum n_ty_kind_t n_ty_kind_t;
