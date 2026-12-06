@@ -1,3 +1,1 @@
-let wnum age
-read(age)
-write("Your age is", age)
+bool test = 1 + 1

@@ -67,8 +67,8 @@ typedef enum : uint8_t
 
     TOK_RW_WNUM,
     TOK_RW_DNUM,
-    TOK_KW_CHAR,
-    TOK_KW_BOOL,
+    TOK_RW_CHAR,
+    TOK_RW_BOOL,
 
     TOK_RW_WRITE,
     TOK_RW_READ,

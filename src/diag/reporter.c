@@ -114,8 +114,6 @@ void cli_reporter_report(cli_reporter_t *reporter)
             panic("failed to retrieve the current working directory.");
 
         drop(string_free) string_t sliced;
-        string_init_wcap(&sliced, cwd.cap);
-
         path_slice_common(&sliced, reporter->dctx->file_path, to_slice(&cwd));
 
         char const *color = color_of_sev(diag->severity);

@@ -3,12 +3,12 @@
 
 #include "core/collection/hash_map.h"
 #include "lexical/token.h"
-#include "semantic/types.h"
+#include "semantic/ty.h"
 
 typedef struct
 {
     token_t name;
-    sem_ty_t ty;
+    ty_id_t ty;
 } sym_t;
 
 declare_vec(sym_t);

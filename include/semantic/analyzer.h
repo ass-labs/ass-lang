@@ -9,14 +9,14 @@
 #include "diag/diag.h"
 #include "semantic/scope.h"
 #include "semantic/symbol.h"
-#include "semantic/types.h"
+#include "semantic/ty.h"
 
 /// A declared variable, alive while its scope is being analyzed.
 typedef struct
 {
     /// The name token at the declaration.
     token_t name;
-    sem_ty_t ty;
+    ty_t ty;
     /// Nesting depth of the declaring scope, 0 for the program.
     uint32_t depth;
 
@@ -37,6 +37,8 @@ declare_vec(symbol_t);
 
 typedef struct
 {
+    ty_ctx_t tctx;
+
     /// Scope context: the context of the scopes where the scopes
     /// and the scope stack of the program are stored.
     scope_ctx_t sctx;
@@ -56,6 +58,14 @@ typedef struct
 
 void sema_new(sema_t *sema, diag_ctx_t *dctx);
 void sema_free(sema_t *sema);
+
+bool sema_is_compatible(sema_t *sema, ty_id_t expected, ty_id_t received);
+/// Similar to `sema_is_compatible`, however, rather than returning a
+/// boolean result after the compatibility check, it creates a
+/// diagnostic--specifically--a type error, stating incompatibility.
+diag_t *sema_ty_check(sema_t *sema, ty_inst_t expected, ty_inst_t received);
+
+sym_id_t const *sema_resolve_ident(sema_t *sema, token_t const *ident);
 
 /// Checks `program` and prints its errors and warnings to stderr, sorted by
 /// position. Returns `false` if there were errors (warnings don't count).

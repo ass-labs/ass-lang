@@ -32,6 +32,7 @@ typedef enum : uint16_t
     NT_DECL_ASSIGN,
     NT_ASSIGN_STMT,
     NT_ASSIGN_OP,
+    NT_LVALUE, // <ident> { "[" <expr> "]" }
 
     NT_BOOL_EXPR,
     NT_EXPR,
@@ -43,7 +44,9 @@ typedef enum : uint16_t
     NT_MUL_EXPR,
     NT_UNARY_EXPR,
     NT_POW_EXPR,
+    NT_POSTFIX_EXPR, // <primary> { "[" <expr> "]" }
     NT_PRIMARY,
+    NT_ARRAY_LIT, // "[" [ <expr> { "," <expr> } ] "]"
 
     NT_OR_OP,
     NT_AND_OP,
@@ -54,7 +57,9 @@ typedef enum : uint16_t
     NT_UNARY_OP,
     NT_POW_OP,
 
-    NT_TYPE,
+    NT_TYPE,         // <base_type> { <array_suffix> }
+    NT_BASE_TYPE,    // "wnum" | "dnum" | "bool" | "char"
+    NT_ARRAY_SUFFIX, // "[" [ <expr> ] "]"
     NT_IDENT,
     NT_LITERAL,
     NT_WNUM_LIT,

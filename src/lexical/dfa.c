@@ -536,10 +536,10 @@ bool dfa_accepts(dfa_state_t state, token_kind_t *kind)
             *kind = TOK_RW_DNUM;
             return true;
         case DFA_CHAR:
-            *kind = TOK_KW_CHAR;
+            *kind = TOK_RW_CHAR;
             return true;
         case DFA_BOOL:
-            *kind = TOK_KW_BOOL;
+            *kind = TOK_RW_BOOL;
             return true;
         case DFA_IF:
             *kind = TOK_KW_IF;

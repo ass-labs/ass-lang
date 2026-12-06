@@ -12,11 +12,12 @@
 /// a pre-determined hint for common mistakes.
 typedef enum
 {
-    CTX_TOKEN,     // a specific token (`want` says which)
-    CTX_EXPR,      // an expression operand
-    CTX_STMT,      // the start of a statement
-    CTX_TYPE,      // a type name in a declaration
-    CTX_ASSIGN_OP, // an assignment operator after an identifier
+    CTX_TOKEN,       // a specific token (`want` says which)
+    CTX_EXPR,        // an expression operand
+    CTX_STMT,        // the start of a statement
+    CTX_TYPE,        // a type name in a declaration
+    CTX_ASSIGN_OP,   // an assignment operator after an lvalue
+    CTX_DECL_SUFFIX, // something unexpected after a declared name
 } err_ctx_t;
 
 typedef struct
@@ -43,17 +44,19 @@ static token_kind_t peek(ll_parser_t *p) { return p->toks[p->pos]->kind; }
 /* Token classes                                                             */
 /* ------------------------------------------------------------------------- */
 
-static bool is_type(token_kind_t kind)
+static bool is_base_type(token_kind_t kind)
 {
-    return kind == TOK_RW_WNUM || kind == TOK_RW_DNUM || kind == TOK_KW_BOOL ||
-           kind == TOK_KW_CHAR;
+    return kind == TOK_RW_WNUM || kind == TOK_RW_DNUM || kind == TOK_RW_BOOL ||
+           kind == TOK_RW_CHAR;
 }
 
+// Every type starts with a base type keyword, so `T[N]` in a declaration can
+// never be confused with indexing in an expression.
 static bool is_stmt_start(token_kind_t kind)
 {
     return kind == TOK_RW_READ || kind == TOK_RW_WRITE || kind == TOK_KW_IF ||
            kind == TOK_KW_WHILE || kind == TOK_NW_LET || kind == TOK_IDENT ||
-           is_type(kind);
+           is_base_type(kind);
 }
 
 static bool is_assign_op(token_kind_t kind)
@@ -117,7 +120,7 @@ static char const *hint_for(ll_parser_t *p, err_ctx_t ctx, token_kind_t want)
     token_kind_t got = tok->kind;
 
     if (got == TOK_EOF)
-        return "unexpected end of file; look for an unclosed `{` or `(`";
+        return "unexpected end of file; look for an unclosed `{`, `(` or `[`";
 
     switch (ctx)
     {
@@ -126,6 +129,8 @@ static char const *hint_for(ll_parser_t *p, err_ctx_t ctx, token_kind_t want)
                 return "`=` is assignment; did you mean `==`?";
             if (want == TOK_RPAREN && got == TOK_LBRACE)
                 return "possibly a missing `)` before `{`";
+            if (want == TOK_RBRACKET)
+                return "possibly a missing `]`";
             if (want == TOK_LPAREN)
                 return "conditions and `read`/`write` arguments must be "
                        "wrapped in parentheses";
@@ -137,7 +142,8 @@ static char const *hint_for(ll_parser_t *p, err_ctx_t ctx, token_kind_t want)
             break;
 
         case CTX_EXPR:
-            if (got == TOK_RPAREN || got == TOK_RBRACE || got == TOK_COMMA)
+            if (got == TOK_RPAREN || got == TOK_RBRACE || got == TOK_COMMA ||
+                got == TOK_RBRACKET)
                 return "empty or incomplete expression";
             if (is_mul_op(got) || is_relational_op(got) || got == TOK_CARET ||
                 got == TOK_KW_AND || got == TOK_KW_OR)
@@ -149,9 +155,13 @@ static char const *hint_for(ll_parser_t *p, err_ctx_t ctx, token_kind_t want)
                 return "`else` has no matching `if`";
             if (got == TOK_RBRACE)
                 return "unmatched `}`";
+            if (got == TOK_RBRACKET)
+                return "unmatched `]`";
             if (got == TOK_LBRACE)
                 return "blocks are only allowed after `if`, `else` and "
                        "`while`";
+            if (got == TOK_LBRACKET)
+                return "a statement cannot start with an array literal";
             if (is_literal(got))
                 return "a statement cannot start with a literal";
             break;
@@ -179,6 +189,13 @@ static char const *hint_for(ll_parser_t *p, err_ctx_t ctx, token_kind_t want)
                 return "the only loop is `while (...) { ... }`";
             if (got == TOK_IDENT)
                 return "two identifiers in a row; missing type or operator?";
+            break;
+
+        case CTX_DECL_SUFFIX:
+            // C-style `wnum x[10]`
+            if (got == TOK_LBRACKET)
+                return "put the brackets on the type: `wnum[10] x` "
+                       "(or `wnum[] x` for a dynamic array)";
             break;
     }
 
@@ -258,9 +275,35 @@ static pt_node_t *token_rule(ll_parser_t *p, gsym_t nt)
 /* Panic-mode recovery                                                       */
 /* ------------------------------------------------------------------------- */
 
+/// True if the current IDENT begins `<ident> { "[" ... "]" } <assign_op>`.
+/// Balanced `[...]` groups are skipped. Gives up at EOF or at a brace, since
+/// brackets never legitimately span a block boundary.
+static bool ident_then_assign(ll_parser_t *p)
+{
+    size_t i = p->pos + 1;
+
+    while (p->toks[i]->kind == TOK_LBRACKET)
+    {
+        int depth = 0;
+        for (;; ++i)
+        {
+            token_kind_t k = p->toks[i]->kind;
+            if (k == TOK_EOF || k == TOK_LBRACE || k == TOK_RBRACE)
+                return false;
+            if (k == TOK_LBRACKET)
+                ++depth;
+            else if (k == TOK_RBRACKET && --depth == 0)
+                break;
+        }
+        ++i; // past the matching `]`
+    }
+
+    return is_assign_op(p->toks[i]->kind);
+}
+
 /// A token that very likely begins a fresh statement. A bare identifier only
-/// counts when it's followed by an assignment operator, since identifiers
-/// also show up in the middle of expressions.
+/// counts when it's followed by an assignment operator (possibly after index
+/// brackets), since identifiers also show up in the middle of expressions.
 static bool is_sync_start(ll_parser_t *p)
 {
     token_kind_t k = peek(p);
@@ -271,32 +314,41 @@ static bool is_sync_start(ll_parser_t *p)
         return false;
 
     if (k == TOK_IDENT)
-        return is_assign_op(p->toks[p->pos + 1]->kind); // EOF is never IDENT
+        return ident_then_assign(p);
 
-    return k != TOK_IDENT && is_stmt_start(k);
+    return is_stmt_start(k);
 }
 
 /// Discards tokens until a safe place to resume: the start of a statement,
-/// the `}` closing the current block, or EOF. Nested `{ ... }` groups are
-/// skipped whole. Always consumes at least the token at `start` if the
-/// parser hasn't moved past it, so the caller can't loop forever.
+/// the `}` closing the current block, or EOF. Nested `{ ... }` and `[ ... ]`
+/// groups are skipped whole. Always consumes at least the token at `start` if
+/// the parser hasn't moved past it, so the caller can't loop forever.
 static void synchronize(ll_parser_t *p, size_t start)
 {
-    int depth = 0;
+    int braces = 0, brackets = 0;
 
     while (peek(p) != TOK_EOF)
     {
         token_kind_t k = peek(p);
 
         if (k == TOK_LBRACE)
-            ++depth;
+            ++braces;
         else if (k == TOK_RBRACE)
         {
-            if (depth == 0)
+            if (braces == 0)
                 break; // belongs to the enclosing block
-            --depth;
+            --braces;
+            brackets = 0; // an unclosed `[` must not swallow a block end
         }
-        else if (depth == 0 && p->pos > start && is_sync_start(p))
+        else if (k == TOK_LBRACKET)
+            ++brackets;
+        else if (k == TOK_RBRACKET)
+        {
+            if (brackets > 0)
+                --brackets;
+        }
+        else if (braces == 0 && brackets == 0 && p->pos > start &&
+                 is_sync_start(p))
             break;
 
         ++p->pos;
@@ -386,7 +438,29 @@ static pt_node_t *literal(ll_parser_t *p)
     return node;
 }
 
-// <primary> ::= <ident> | <literal> | "(" <expr> ")"
+// <array_lit> ::= "[" [ <expr> { "," <expr> } ] "]"
+//
+// Flat children: "[", then exprs separated by "," leaves, then "]".
+static pt_node_t *array_lit(ll_parser_t *p)
+{
+    pt_node_t *node = pt_new_node(p->tree, NT_ARRAY_LIT);
+    expect(p, node, TOK_LBRACKET);
+
+    if (peek(p) != TOK_RBRACKET)
+    {
+        pt_add_child(node, expr(p));
+        while (peek(p) == TOK_COMMA)
+        {
+            shift(p, node);
+            pt_add_child(node, expr(p));
+        }
+    }
+
+    expect(p, node, TOK_RBRACKET);
+    return node;
+}
+
+// <primary> ::= <ident> | <literal> | <array_lit> | "(" <expr> ")"
 static pt_node_t *primary(ll_parser_t *p)
 {
     pt_node_t *node = pt_new_node(p->tree, NT_PRIMARY);
@@ -404,6 +478,9 @@ static pt_node_t *primary(ll_parser_t *p)
         case TOK_STR:
             pt_add_child(node, literal(p));
             break;
+        case TOK_LBRACKET:
+            pt_add_child(node, array_lit(p));
+            break;
         case TOK_LPAREN:
             shift(p, node);
             pt_add_child(node, expr(p));
@@ -416,11 +493,41 @@ static pt_node_t *primary(ll_parser_t *p)
     return node;
 }
 
-// <pow_expr> ::= <primary> [ <pow_op> <unary_expr> ]
+/// Parses `{ "[" <expr> "]" }` into `node` as flat children
+/// ("[", expr, "]") triples.
+static void index_suffixes(ll_parser_t *p, pt_node_t *node)
+{
+    while (peek(p) == TOK_LBRACKET)
+    {
+        shift(p, node);
+        pt_add_child(node, expr(p));
+        expect(p, node, TOK_RBRACKET);
+    }
+}
+
+// <postfix_expr> ::= <primary> { "[" <expr> "]" }
+static pt_node_t *postfix_expr(ll_parser_t *p)
+{
+    pt_node_t *node = pt_new_node(p->tree, NT_POSTFIX_EXPR);
+    pt_add_child(node, primary(p));
+    index_suffixes(p, node);
+    return node;
+}
+
+// <lvalue> ::= <ident> { "[" <expr> "]" }
+static pt_node_t *lvalue(ll_parser_t *p)
+{
+    pt_node_t *node = pt_new_node(p->tree, NT_LVALUE);
+    pt_add_child(node, ident(p));
+    index_suffixes(p, node);
+    return node;
+}
+
+// <pow_expr> ::= <postfix_expr> [ <pow_op> <unary_expr> ]
 static pt_node_t *pow_expr(ll_parser_t *p)
 {
     pt_node_t *node = pt_new_node(p->tree, NT_POW_EXPR);
-    pt_add_child(node, primary(p));
+    pt_add_child(node, postfix_expr(p));
 
     if (peek(p) == TOK_CARET)
     {
@@ -576,7 +683,7 @@ static pt_node_t *blk(ll_parser_t *p)
 }
 
 // <input_stmt> ::= "read" "(" <input_list> ")"
-// <input_list> ::= <ident> { "," <ident> }
+// <input_list> ::= <lvalue> { "," <lvalue> }
 static pt_node_t *input_stmt(ll_parser_t *p)
 {
     pt_node_t *node = pt_new_node(p->tree, NT_INPUT_STMT);
@@ -584,11 +691,11 @@ static pt_node_t *input_stmt(ll_parser_t *p)
     expect(p, node, TOK_LPAREN);
 
     pt_node_t *list = pt_new_node(p->tree, NT_INPUT_LIST);
-    pt_add_child(list, ident(p));
+    pt_add_child(list, lvalue(p));
     while (peek(p) == TOK_COMMA)
     {
         shift(p, list);
-        pt_add_child(list, ident(p));
+        pt_add_child(list, lvalue(p));
     }
     pt_add_child(node, list);
 
@@ -662,11 +769,44 @@ static pt_node_t *iter_stmt(ll_parser_t *p)
     return node;
 }
 
+// <array_suffix> ::= "[" [ <expr> ] "]"      // empty = dynamic, expr = static
+static pt_node_t *array_suffix(ll_parser_t *p)
+{
+    pt_node_t *node = pt_new_node(p->tree, NT_ARRAY_SUFFIX);
+    expect(p, node, TOK_LBRACKET);
+    if (peek(p) != TOK_RBRACKET) // T[N]; otherwise T[]
+        pt_add_child(node, expr(p));
+    expect(p, node, TOK_RBRACKET);
+    return node;
+}
+
+// <type>      ::= <base_type> { <array_suffix> }
+// <base_type> ::= "wnum" | "dnum" | "bool" | "char"
+static pt_node_t *type_spec(ll_parser_t *p)
+{
+    pt_node_t *node = pt_new_node(p->tree, NT_TYPE);
+
+    if (!is_base_type(peek(p)))
+        syntax_error_fatal(p, CTX_TYPE, NO_KIND,
+                           "a type (`wnum`, `dnum`, `bool` or `char`)");
+    pt_add_child(node, token_rule(p, NT_BASE_TYPE));
+
+    while (peek(p) == TOK_LBRACKET)
+        pt_add_child(node, array_suffix(p));
+
+    return node;
+}
+
 // <decl_assign> ::= <ident> [ "=" <expr> ]
 static pt_node_t *decl_assign(ll_parser_t *p)
 {
     pt_node_t *node = pt_new_node(p->tree, NT_DECL_ASSIGN);
     pt_add_child(node, ident(p));
+
+    // C-style `wnum x[10]`: catch it here for a targeted hint.
+    if (peek(p) == TOK_LBRACKET)
+        syntax_error_fatal(p, CTX_DECL_SUFFIX, NO_KIND,
+                           "`=`, `,` or the end of the declaration");
 
     if (peek(p) == TOK_EQ)
     {
@@ -684,10 +824,7 @@ static pt_node_t *decl_stmt(ll_parser_t *p)
     if (peek(p) == TOK_NW_LET)
         shift(p, node);
 
-    if (!is_type(peek(p)))
-        syntax_error_fatal(p, CTX_TYPE, NO_KIND,
-                           "a type (`wnum`, `dnum`, `bool` or `char`)");
-    pt_add_child(node, token_rule(p, NT_TYPE));
+    pt_add_child(node, type_spec(p));
 
     pt_add_child(node, decl_assign(p));
     while (peek(p) == TOK_COMMA)
@@ -699,11 +836,11 @@ static pt_node_t *decl_stmt(ll_parser_t *p)
     return node;
 }
 
-// <assign_stmt> ::= <ident> <assign_op> <expr>
+// <assign_stmt> ::= <lvalue> <assign_op> <expr>
 static pt_node_t *assign_stmt(ll_parser_t *p)
 {
     pt_node_t *node = pt_new_node(p->tree, NT_ASSIGN_STMT);
-    pt_add_child(node, ident(p));
+    pt_add_child(node, lvalue(p));
 
     if (!is_assign_op(peek(p)))
         syntax_error_fatal(p, CTX_ASSIGN_OP, NO_KIND,
@@ -730,7 +867,7 @@ static pt_node_t *stmt(ll_parser_t *p)
         pt_add_child(node, cond_stmt(p));
     else if (kind == TOK_KW_WHILE)
         pt_add_child(node, iter_stmt(p));
-    else if (kind == TOK_NW_LET || is_type(kind))
+    else if (kind == TOK_NW_LET || is_base_type(kind))
         pt_add_child(node, decl_stmt(p));
     else if (kind == TOK_IDENT)
         pt_add_child(node, assign_stmt(p));

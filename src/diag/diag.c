@@ -5,9 +5,6 @@
 #include "core/string/string.h"
 #include "diag/diag.h"
 #include "utils/control.h"
-#include "utils/drop.h"
-#include "utils/file.h"
-#include "utils/text.h"
 
 define_vec(diag_detail_t);
 
@@ -60,7 +57,7 @@ void diag_ctx_new(diag_ctx_t *dctx, string_slice_t file_path)
 {
     dctx->file_path = file_path;
     dctx->count[0] = dctx->count[1] = 0;
-    vec_new(diag_t)(&dctx->list, NULL, 8);
+    vec_new(diag_t)(&dctx->list, diag_free, 8);
 }
 
 void diag_ctx_free(diag_ctx_t *dctx) { vec_free(diag_t)(&dctx->list); }
@@ -73,7 +70,7 @@ diag_t *diag_ctx_add(diag_ctx_t *dctx, diag_severity_t severity, span_t span,
 
     va_list args;
     va_start(args, fmt);
-    bool ok = string_vformat(&diag->message, fmt, args);
+    bool ok = string_vappendf(&diag->message, fmt, args);
     va_end(args);
 
     if (!ok)

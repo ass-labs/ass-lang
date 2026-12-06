@@ -81,7 +81,7 @@ void diag_ctx_free(diag_ctx_t *dctx);
 /// Adds a diagnostic and returns it, so a note can be attached with
 /// `diag_note`.
 __attribute__((format(printf, 4, 5))) diag_t *
-diag_ctx_add(diag_ctx_t *list, diag_severity_t severity, span_t span,
+diag_ctx_add(diag_ctx_t *dctx, diag_severity_t severity, span_t span,
              char const *fmt, ...);
 
 // __attribute__((format(printf, 4, 5))) void

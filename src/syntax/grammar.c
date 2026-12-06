@@ -147,8 +147,8 @@ production_t const PRODUCTIONS[] = {
     // <type> ::= "wnum" | "dnum" | "bool" | "char"
     P(NT_TYPE, TOK_RW_WNUM),
     P(NT_TYPE, TOK_RW_DNUM),
-    P(NT_TYPE, TOK_KW_BOOL),
-    P(NT_TYPE, TOK_KW_CHAR),
+    P(NT_TYPE, TOK_RW_BOOL),
+    P(NT_TYPE, TOK_RW_CHAR),
 
     // Identifiers and literals are recognized by the lexer, so the grammar
     // stops at their tokens.

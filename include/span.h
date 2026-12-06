@@ -7,7 +7,10 @@
 #include "core/string/slice.h"
 #include "core/string/string.h"
 
+#define span_invalid ((span_t){.offset = UINT32_MAX, .len = UINT16_MAX})
 #define span_eq(a, b) ((a).offset == (b).offset && (a).len == (b).len)
+#define span_is_invalid(span)                                                  \
+    (span.offset == UINT32_MAX && span.len == UINT16_MAX)
 
 typedef struct
 {

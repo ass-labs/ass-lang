@@ -27,8 +27,8 @@ char const *TOKEN_KIND_STRS[____tok_count] = {
 
     [TOK_NW_LET] = "let",
 
-    [TOK_KW_CHAR] = "char",
-    [TOK_KW_BOOL] = "bool",
+    [TOK_RW_CHAR] = "char",
+    [TOK_RW_BOOL] = "bool",
     [TOK_KW_IF] = "if",
     [TOK_KW_ELSE] = "else",
     [TOK_KW_WHILE] = "while",
@@ -96,8 +96,8 @@ char const *TOKEN_KIND_NAMES[____tok_count] = {
 
     [TOK_NW_LET] = "NW_LET",
 
-    [TOK_KW_CHAR] = "KW_CHAR",
-    [TOK_KW_BOOL] = "KW_BOOL",
+    [TOK_RW_CHAR] = "KW_CHAR",
+    [TOK_RW_BOOL] = "KW_BOOL",
     [TOK_KW_IF] = "KW_IF",
     [TOK_KW_ELSE] = "KW_ELSE",
     [TOK_KW_WHILE] = "KW_WHILE",

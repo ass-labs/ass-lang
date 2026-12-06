@@ -12,11 +12,24 @@ void scope_new(scope_t *scope)
                                      eq(string_slice_t), NULL, NULL);
 }
 
-void scope_free(scope_t *scope);
+void scope_free(scope_t *scope)
+{
+    hm_free(string_slice_t, sym_id_t)(&scope->syms);
+}
+
+void scope_store(scope_t *scope, string_slice_t name, sym_id_t sym_id)
+{
+    hm_insert(string_slice_t, sym_id_t)(&scope->syms, name, sym_id);
+}
+
+sym_id_t const *scope_get(scope_t const *scope, string_slice_t name)
+{
+    return hm_get(string_slice_t, sym_id_t)(&scope->syms, &name);
+}
 
 void scope_table_new(scope_table_t *table)
 {
-    vec_new(scope_t)(&table->scopes, NULL, 8);
+    vec_new(scope_t)(&table->scopes, scope_free, 8);
 }
 
 void scope_table_free(scope_table_t *table)
@@ -27,8 +40,12 @@ void scope_table_free(scope_table_t *table)
 scope_cr_t scope_table_create(scope_table_t *table)
 {
     scope_id_t id = table->scopes.len;
+
+    scope_t *scope = vec_expand(scope_t)(&table->scopes);
+    scope_new(scope);
+
     return (scope_cr_t){
-        .scope = vec_expand(scope_t)(&table->scopes),
+        .scope = scope,
         .id = id,
     };
 }
@@ -95,4 +112,25 @@ scope_t *scope_ctx_top_mut(scope_ctx_t *sctx)
 {
     scope_id_t id = scope_ctx_top_id(sctx);
     return vec_get_mut(scope_t)(&sctx->table.scopes, id);
+}
+
+sym_id_t const *scope_ctx_lookup(scope_ctx_t *sctx, string_slice_t name)
+{
+    return scope_ctx_lookup_from(sctx, 0, name);
+}
+
+sym_id_t const *scope_ctx_lookup_from(scope_ctx_t *sctx, size_t offset,
+                                      string_slice_t name)
+{
+    for (size_t i = sctx->stack.len - offset; i-- > 0;)
+    {
+        scope_id_t scope_id = *vec_get(scope_id_t)(&sctx->stack, i);
+        scope_t const *scope = scope_table_get(&sctx->table, scope_id);
+
+        sym_id_t const *sym_id = scope_get(scope, name);
+        if (sym_id != NULL)
+            return sym_id;
+    }
+
+    return NULL;
 }
