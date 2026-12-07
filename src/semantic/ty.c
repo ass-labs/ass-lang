@@ -163,7 +163,7 @@ static bool wnum_dnum_bool_char_ty_checker(ty_ctx_t *tctx, ty_id_t ty_id)
 
 void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
 {
-#define numeric_pre_def(left_tys, result_var, checker)                         \
+#define bin_op_def(left_tys, result_var, checker)                              \
     for (size_t i = 0; i < (sizeof(left_tys) / sizeof(left_tys[0])); ++i)      \
     {                                                                          \
         ty_id_t result_ty = result_var[i], left_ty = left_tys[i];              \
@@ -181,8 +181,8 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
             &tctx->bin_ops, TOK_PLUS, (vec(bin_op_tys_t)){0});
         vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
 
-        numeric_pre_def(wnum_dnum_char_left_tys, wnum_dnum_char_left_tys,
-                        wnum_dnum_char_ty_checker)
+        bin_op_def(wnum_dnum_char_left_tys, wnum_dnum_char_left_tys,
+                   wnum_dnum_char_ty_checker)
     }
 
     { // -
@@ -190,8 +190,8 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
             &tctx->bin_ops, TOK_MINUS, (vec(bin_op_tys_t)){0});
         vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
 
-        numeric_pre_def(wnum_dnum_char_left_tys, wnum_dnum_char_left_tys,
-                        wnum_dnum_char_ty_checker)
+        bin_op_def(wnum_dnum_char_left_tys, wnum_dnum_char_left_tys,
+                   wnum_dnum_char_ty_checker)
     }
 
     { // *
@@ -199,8 +199,8 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
             &tctx->bin_ops, TOK_STAR, (vec(bin_op_tys_t)){0});
         vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
 
-        numeric_pre_def(wnum_dnum_char_left_tys, wnum_dnum_char_left_tys,
-                        wnum_dnum_char_ty_checker)
+        bin_op_def(wnum_dnum_char_left_tys, wnum_dnum_char_left_tys,
+                   wnum_dnum_char_ty_checker)
     }
 
     { // / - always results in a `dnum`
@@ -211,8 +211,8 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
         ty_id_t result_tys[] = {tctx->builtin_tys._dnum,
                                 tctx->builtin_tys._dnum,
                                 tctx->builtin_tys._dnum};
-        numeric_pre_def(wnum_dnum_char_left_tys, result_tys,
-                        wnum_dnum_char_ty_checker)
+        bin_op_def(wnum_dnum_char_left_tys, result_tys,
+                   wnum_dnum_char_ty_checker)
     }
 
     { // ^ - always results in a `wnum`
@@ -222,7 +222,7 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
 
         ty_id_t left_result_tys[] = {tctx->builtin_tys._wnum,
                                      tctx->builtin_tys._dnum};
-        numeric_pre_def(left_result_tys, left_result_tys, wnum_ty_checker)
+        bin_op_def(left_result_tys, left_result_tys, wnum_ty_checker)
     }
 
     { // ^
@@ -231,7 +231,7 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
         vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
 
         ty_id_t left_tys[] = {tctx->builtin_tys._wnum, tctx->builtin_tys._dnum};
-        numeric_pre_def(left_tys, left_tys, wnum_dnum_ty_checker)
+        bin_op_def(left_tys, left_tys, wnum_dnum_ty_checker)
     }
 
     // Relational
@@ -248,8 +248,8 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
                 tctx->builtin_tys._bool, tctx->builtin_tys._bool,
                 tctx->builtin_tys._bool, tctx->builtin_tys._bool};
 
-            numeric_pre_def(wnum_dnum_char_left_tys, result_tys,
-                            wnum_dnum_bool_char_ty_checker)
+            bin_op_def(wnum_dnum_char_left_tys, result_tys,
+                       wnum_dnum_bool_char_ty_checker)
         }
     }
 
@@ -267,14 +267,14 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
                 tctx->builtin_tys._bool, tctx->builtin_tys._bool,
                 tctx->builtin_tys._bool, tctx->builtin_tys._bool};
 
-            numeric_pre_def(wnum_dnum_char_left_tys, result_tys,
-                            wnum_dnum_bool_char_ty_checker)
+            bin_op_def(wnum_dnum_char_left_tys, result_tys,
+                       wnum_dnum_bool_char_ty_checker)
         }
     }
 
     // Logical
     { // AND | OR
-        // TODO: myabe add string
+        // TODO: maybe add string
         token_kind_t ops[] = {TOK_KW_AND, TOK_KW_OR};
         for (size_t i = 0; i < (sizeof(ops) / sizeof(ops[0])); ++i)
         {
@@ -285,11 +285,11 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
 
             ty_id_t left_result_tys[] = {tctx->builtin_tys._bool};
 
-            numeric_pre_def(left_result_tys, left_result_tys, bool_ty_checker)
+            bin_op_def(left_result_tys, left_result_tys, bool_ty_checker)
         }
     }
 
-#undef numeric_pre_def
+#undef bin_op_def
 }
 
 bool ty_ctx_find_candidate_bin_op(ty_ctx_t *tctx, bin_op_t *candidate,
