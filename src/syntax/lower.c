@@ -27,9 +27,10 @@ static expr_t *lower_indexed(pt_node_t const *node)
 
     for (size_t i = 1; i + 2 < len; i += 3)
     {
+        span_t prev_span = base->span;
         base = expr_new_index(tok_of(child(node, i)), base,
                               lower_expr(child(node, i + 1)));
-        base->span = span_merge(base->span, child(node, i + 2)->tok->span);
+        base->span = span_merge(prev_span, child(node, i + 2)->tok->span);
     }
 
     return base;
@@ -140,7 +141,8 @@ static n_ty_t lower_ty(pt_node_t const *node)
 
         span_t prev_span = ty.span;
         ty = ty_new_array(tok_of(child(suffix, 0)), ty, size);
-        ty.span = span_merge(prev_span, child(suffix, is_static + 1)->tok->span);
+        ty.span =
+            span_merge(prev_span, child(suffix, is_static + 1)->tok->span);
     }
 
     return ty;
@@ -218,6 +220,7 @@ static void lower_stmt(pt_node_t const *node, stmt_t *out)
         // "read" "(" <lvalue> { "," <lvalue> } ")"
         case NT_INPUT_STMT:
         {
+            span_t span = child(stmt, 0)->tok->span;
             pt_node_t const *list = child(stmt, 2);
             out->kind = STMT_INPUT;
             vec_new(expr_ptr_t)(&out->data.input.targets, expr_ptr_free, 4);
@@ -225,12 +228,15 @@ static void lower_stmt(pt_node_t const *node, stmt_t *out)
             for (size_t i = 0; i < list->children.len; i += 2)
                 vec_push(expr_ptr_t)(&out->data.input.targets,
                                      lower_expr(child(list, i)));
+            out->span = span_merge(
+                span, child(stmt, stmt->children.len - 1)->tok->span);
             break;
         }
 
         // "write" "(" <output_item> { "," <output_item> } ")"
         case NT_OUTPUT_STMT:
         {
+            span_t span = child(stmt, 0)->tok->span;
             pt_node_t const *list = child(stmt, 2);
             out->kind = STMT_OUTPUT;
             vec_new(expr_ptr_t)(&out->data.output.vals, expr_ptr_free, 4);
@@ -238,6 +244,8 @@ static void lower_stmt(pt_node_t const *node, stmt_t *out)
             for (size_t i = 0; i < list->children.len; i += 2)
                 vec_push(expr_ptr_t)(&out->data.output.vals,
                                      lower_expr(child(list, i)));
+            out->span = span_merge(
+                span, child(stmt, stmt->children.len - 1)->tok->span);
             break;
         }
 
@@ -250,6 +258,7 @@ static void lower_stmt(pt_node_t const *node, stmt_t *out)
             out->kind = STMT_WHILE;
             out->data._while.cond = lower_expr(child(stmt, 2));
             out->data._while.body = lower_blk(child(stmt, 4));
+            // TODO: out->span
             break;
 
         case NT_DECL_STMT:
@@ -262,6 +271,8 @@ static void lower_stmt(pt_node_t const *node, stmt_t *out)
             out->data.assign.target = lower_expr(child(stmt, 0));
             out->data.assign.op = leaf_tok(child(stmt, 1));
             out->data.assign.val = lower_expr(child(stmt, 2));
+            out->span = span_merge(out->data.assign.target->span,
+                                   out->data.assign.val->span);
             break;
 
         default:

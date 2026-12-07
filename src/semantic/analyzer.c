@@ -331,6 +331,42 @@ static ty_id_t check_binary(sema_t *sema, expr_t const *expr)
     return candidate.result;
 }
 
+/// Type of `base[index]`, given the already-computed type of `base`. Shared by
+/// reading (`check_expr`) and writing (`resolve_place`) so the rules agree.
+static ty_id_t check_index(sema_t *sema, ty_id_t base_ty_id, expr_t const *expr)
+{
+    assert(expr->kind == EXPR_INDEX, "expr must be an index expression");
+    struct index_expr_t const *ix = &expr->data.index;
+
+    check_expr(
+        sema, ix->index,
+        &(ty_inst_t){.id = sema->tctx.builtin_tys._wnum, .span = span_invalid});
+
+    if (ty_ctx_is_error(&sema->tctx, base_ty_id))
+        return sema->tctx.builtin_tys._error;
+
+    struct ty_array_t data;
+    if (!ty_ctx_as_array_ty(&sema->tctx, base_ty_id, &data))
+    {
+        drop(string_free) string_t base_str;
+        ty_ctx_ty_fmt(&sema->tctx, &base_str, base_ty_id);
+
+        diag_t *diag =
+            diag_ctx_add(sema->dctx, DIAG_ERROR, ix->base->span,
+                         "cannot index a value of type `%s`.", base_str.data);
+        diag_note(diag, DIAG_DET_HELP, ix->base->span,
+                  "only arrays can be indexed.");
+
+        return sema->tctx.builtin_tys._error;
+    }
+
+    // TODO (optional): when `ix->index` is a constant and `len >= 0`, report
+    // an out-of-bounds index here. It needs a small constant evaluator.
+    // (void)len;
+
+    return data.ty;
+}
+
 static expr_analysis_res_t check_expr(sema_t *sema, expr_t const *expr,
                                       ty_inst_t const *expected)
 {
@@ -392,6 +428,12 @@ static expr_analysis_res_t check_expr(sema_t *sema, expr_t const *expr,
         case EXPR_BINARY:
             ty_id = check_binary(sema, expr);
             break;
+
+        case EXPR_INDEX:
+        {
+            ty_id = sema_resolve_place(sema, expr).ty_id;
+            break;
+        }
 
         case EXPR_ARRAY_LIT:
         {
@@ -664,7 +706,6 @@ static void check_decl(sema_t *sema, struct decl_stmt_t const *decl)
     }
 }
 
-[[maybe_unused]]
 /// Arithmetic operator a compound assignment applies, e.g. `+` for `+=`.
 static token_kind_t compound_op(token_kind_t op)
 {
@@ -694,31 +735,63 @@ static void check_assign(sema_t *sema, stmt_t const *stmt)
     // expr_t *target = &assign->target;
     // symbol_t *sym = resolve(sema, target);
 
+    place_res_t t_res = sema_resolve_place(sema, assign->target);
+    if (t_res.root == NULL)
+    {
+        diag_ctx_add(sema->dctx, DIAG_ERROR, assign->target->span,
+                     "assignment target must yield an `lvalue`.");
+
+        return;
+    }
+
     // TODO: check whether the left/target is an lvalue
     // and retrieve the necessary information
     // sema_resolve_ident(sema, assign->target);
 
     // The value is evaluated before it is stored.
-    [[maybe_unused]]
-    expr_analysis_res_t val_res = check_expr(sema, assign->val, NULL);
+    if (assign->op.kind == TOK_EQ)
+    {
+        expr_analysis_res_t v_res =
+            check_expr(sema, assign->val,
+                       &(ty_inst_t){.id = t_res.ty_id, .span = span_invalid});
 
-    // if (sym == NULL)
-    //     return;
+        if (v_res.diag != NULL)
+        {
+            drop(string_free) string_t target_ty;
+            ty_ctx_ty_fmt(&sema->tctx, &target_ty, t_res.ty_id);
 
-    // // `vec_expand` in `check_expr` never runs (expressions declare nothing),
-    // // so `sym` is still valid here.
-    // if (op->kind == TOK_EQ)
-    //     check_store(sema, op, target->lexeme, sym->ty, val,
-    //                 division_hint(assign->val));
-    // else
-    // {
-    //     // `x += v` reads `x`, so `x` must hold a value. It doesn't count as
-    //     // using `x`: its new value still has to be read somewhere.
-    //     check_initialized(sema, sym, target);
+            diag_note(v_res.diag, DIAG_DET_HELP, v_res.diag->span,
+                      "value being assigned must be of type `%s`.",
+                      target_ty.data);
+            return;
+        }
+    }
+    else
+    {
+        ty_id_t val_ty_id = check_expr(sema, assign->val, NULL).ty_id;
 
+        token_kind_t op = compound_op(assign->op.kind);
+        bin_op_t candidate;
+
+        if (!ty_ctx_find_candidate_bin_op(&sema->tctx, &candidate, op,
+                                          t_res.ty_id, val_ty_id))
+        {
+            drop(string_free) string_t target_ty, val_ty;
+            ty_ctx_ty_fmt(&sema->tctx, &target_ty, t_res.ty_id);
+            ty_ctx_ty_fmt(&sema->tctx, &val_ty, val_ty_id);
+
+            diag_ctx_add(sema->dctx, DIAG_ERROR, stmt->span,
+                         "cannot operate on and assign value of type `%s` to "
+                         "an lvalue of type `%s`.",
+                         val_ty.data, target_ty.data);
+            return;
+        }
+    }
+
+    // TODO: set state and potentially add notes on specific compound assignment
+    // operators
     //     if (val != TY_ERROR)
     //     {
-    //         // TODO
     //         // if (!sem_ty_is_numeric(sym->ty) || !sem_ty_is_numeric(val))
     //         //     report(sema, DIAG_ERROR, op,
     //         //            "`" slice_fmt "` cannot be applied to `%s` and `%s`
@@ -804,15 +877,16 @@ static void check_while(sema_t *sema, struct while_stmt_t const *_while)
 
 static void check_input(sema_t *sema, struct input_stmt_t const *input)
 {
-    (void)sema, (void)input;
     for (size_t i = 0; i < input->targets.len; ++i)
     {
-        [[maybe_unused]]
         expr_ptr_t const target = *vec_get(expr_ptr_t)(&input->targets, i);
-        // TODO: resolve lvalue expr
-        // symbol_t *sym = resolve(sema, &input->targets.data[i]);
-        // if (sym != NULL)
-        //     sym->def_init = sym->maybe_init = sym->assigned = true;
+        place_res_t p_res = sema_resolve_place(sema, target);
+
+        if (p_res.root != NULL)
+            continue;
+
+        diag_ctx_add(sema->dctx, DIAG_ERROR, target->span,
+                     "cannot store read value to non-`lvalue` expressions.");
     }
 }
 
@@ -843,10 +917,6 @@ static void check_stmt(sema_t *sema, stmt_t const *stmt)
             break;
     }
 }
-
-// ---------------------------------------------------------------------------
-// Entry point
-// ---------------------------------------------------------------------------
 
 void sema_new(sema_t *sema, diag_ctx_t *dctx)
 {
@@ -890,6 +960,49 @@ diag_t *sema_ty_check(sema_t *sema, ty_inst_t expected, ty_inst_t received)
     return diag;
 }
 
+place_res_t sema_resolve_place(sema_t *sema, expr_t const *expr)
+{
+    place_res_t invalid = {
+        .ty_id = sema->tctx.builtin_tys._error, .root = NULL, .whole = false};
+
+    switch (expr->kind)
+    {
+        // `x`
+        case EXPR_IDENT:
+        {
+            // reports "unrecognized symbol" itself
+            sym_id_t const *sym_id =
+                sema_resolve_ident(sema, &expr->data.ident);
+            if (sym_id == NULL)
+                return invalid;
+
+            return (place_res_t){
+                .ty_id = sym_table_get(&sema->sym_table, *sym_id)->ty,
+                .root = sym_id,
+                .whole = true,
+            };
+        }
+
+        // `xs[i]`, `grid[i][j]`: resolve the base as a place, then index it
+        case EXPR_INDEX:
+        {
+            place_res_t base = sema_resolve_place(sema, expr->data.index.base);
+            return (place_res_t){
+                .ty_id = check_index(sema, base.ty_id, expr),
+                .root = base.root,
+                .whole = false,
+            };
+        }
+
+        // The grammar only produces the two cases above for targets, but
+        // keep this so a future expression form can't slip through.
+        default:
+            diag_ctx_add(sema->dctx, DIAG_ERROR, expr->span,
+                         "this expression cannot be assigned to.");
+            return invalid;
+    }
+}
+
 sym_id_t const *sema_resolve_ident(sema_t *sema, token_t const *ident)
 {
     sym_id_t const *sym_id = scope_ctx_lookup(&sema->sctx, ident->lexeme);
@@ -899,6 +1012,8 @@ sym_id_t const *sema_resolve_ident(sema_t *sema, token_t const *ident)
 
     return sym_id;
 }
+
+sym_id_t const *sema_resolve_lvalue_expr(sema_t *sema, expr_t const *expr);
 
 bool sema_analyze(sema_t *sema, program_node_t const *program)
 {

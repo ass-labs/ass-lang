@@ -16,7 +16,7 @@ typedef struct
 {
     union ty_data_t
     {
-        struct
+        struct ty_array_t
         {
             ty_id_t ty;
             size_t n;
@@ -119,6 +119,8 @@ ty_id_t ty_ctx_make_bool_ty(ty_ctx_t *tctx);
 ty_id_t ty_ctx_make_char_ty(ty_ctx_t *tctx);
 ty_id_t ty_ctx_make_str_ty(ty_ctx_t *tctx);
 ty_id_t ty_ctx_make_array_ty(ty_ctx_t *tctx, ty_id_t inner_ty_id, size_t n);
+
+bool ty_ctx_as_array_ty(ty_ctx_t *tctx, ty_id_t ty_id, struct ty_array_t *data);
 
 void ty_ctx_ty_fmt(ty_ctx_t *tctx, string_t *out, ty_id_t ty_id);
 

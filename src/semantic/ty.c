@@ -394,6 +394,18 @@ ty_id_t ty_ctx_make_array_ty(ty_ctx_t *tctx, ty_id_t inner_ty_id, size_t n)
                      .data = {.array = {.ty = inner_ty_id, .n = n}}});
 }
 
+bool ty_ctx_as_array_ty(ty_ctx_t *tctx, ty_id_t ty_id, struct ty_array_t *data)
+{
+    ty_t const *ty = ty_ctx_get(tctx, ty_id);
+    if (ty == NULL || ty->kind != TY_ARRAY)
+        return false;
+
+    data->ty = ty->data.array.ty;
+    data->n = ty->data.array.n;
+
+    return true;
+}
+
 void ty_ctx_ty_fmt(ty_ctx_t *tctx, string_t *out, ty_id_t ty_id)
 {
     ty_t const *ty = ty_ctx_get(tctx, ty_id);
@@ -442,11 +454,10 @@ bool ty_ctx_match_ty(ty_ctx_t *tctx, ty_id_t a, ty_id_t b)
             return true;
 
         case TY_ARRAY:
-        {
-            return ty_ctx_match_ty(tctx, a_ty->data.array.ty,
+            return b_ty->kind == TY_ARRAY &&
+                   ty_ctx_match_ty(tctx, a_ty->data.array.ty,
                                    b_ty->data.array.ty) &&
                    a_ty->data.array.n == b_ty->data.array.n;
-        }
 
         default:
         {

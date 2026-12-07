@@ -65,6 +65,21 @@ bool sema_is_compatible(sema_t *sema, ty_id_t expected, ty_id_t received);
 /// diagnostic--specifically--a type error, stating incompatibility.
 diag_t *sema_ty_check(sema_t *sema, ty_inst_t expected, ty_inst_t received);
 
+/// Result of resolving an assignable place such as `x` or `xs[i][j]`.
+typedef struct
+{
+    /// Type of the value stored in the place (the error type if unresolved).
+    ty_id_t ty_id;
+    /// The variable the place is rooted at, `NULL` if it didn't resolve.
+    sym_id_t const *root;
+    /// `x` itself, as opposed to an element `xs[i]` of it. Assigning a whole
+    /// variable initializes it; assigning one element doesn't, and needs the
+    /// array to already exist.
+    bool whole;
+} place_res_t;
+
+place_res_t sema_resolve_place(sema_t *sema, expr_t const *expr);
+
 sym_id_t const *sema_resolve_ident(sema_t *sema, token_t const *ident);
 
 /// Checks `program` and prints its errors and warnings to stderr, sorted by
