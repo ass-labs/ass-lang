@@ -46,7 +46,6 @@ typedef struct
     /// Symbol table: the unified storage for all symbols
     /// created in the program.
     sym_table_t sym_table;
-    // vec(symbol_t) syms;
 
     diag_ctx_t *dctx;
 
@@ -93,5 +92,29 @@ sym_id_t const *sema_resolve_ident(sema_t *sema, token_t const *ident);
 /// - variables read before being initialized: an error when no path
 ///   initializes them, a warning when only some paths do
 bool sema_analyze(sema_t *sema, program_node_t const *program);
+
+#define sema_scope_enter(stmts)                                                \
+    scope_enter(sema->sctx, {                                                  \
+        for (size_t i = 0; i < stmts.len; ++i)                                 \
+            check_stmt(sema, &stmts.data[i]);                                  \
+                                                                               \
+        scope_t const *scope = scope_ctx_top(&sema->sctx);                     \
+        hm_iter(string_slice_t, sym_id_t, entry, scope->syms, {                \
+            sym_state_t const *state =                                         \
+                vec_get(sym_state_t)(&sema->sym_table.states, entry->val);     \
+            if (state == NULL)                                                 \
+                continue;                                                      \
+                                                                               \
+            sym_t const *sym =                                                 \
+                vec_get(sym_t)(&sema->sym_table.symbols, entry->val);          \
+            if (sym == NULL)                                                   \
+                continue;                                                      \
+                                                                               \
+            if (!state->used)                                                  \
+                diag_ctx_add(sema->dctx, DIAG_WARNING, sym->name.span,         \
+                             "unused variable `" slice_fmt "`",                \
+                             use(sym->name.lexeme));                           \
+        })                                                                     \
+    });
 
 #endif

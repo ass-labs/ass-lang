@@ -82,7 +82,7 @@
     decl_vec_pop(T)                                                            \
     {                                                                          \
         if (vec->len >= 1)                                                     \
-            \--vec->len;                                                       \
+            --vec->len;                                                        \
     }
 
 #define vec_get(T) T##_vec_get

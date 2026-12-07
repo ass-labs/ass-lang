@@ -65,8 +65,6 @@ void scope_ctx_new(scope_ctx_t *sctx)
 {
     scope_table_new(&sctx->table);
     vec_new(scope_id_t)(&sctx->stack, NULL, 2);
-
-    scope_ctx_push_new(sctx);
 }
 
 void scope_ctx_free(scope_ctx_t *sctx)
@@ -88,11 +86,9 @@ void scope_ctx_push(scope_ctx_t *sctx, scope_id_t id)
 
 bool scope_ctx_pop(scope_ctx_t *sctx)
 {
-    bool pop = (sctx->stack.len > 1);
-    if (pop)
-        vec_pop(scope_id_t)(&sctx->stack);
-
-    return pop;
+    size_t init_len = sctx->stack.len;
+    vec_pop(scope_id_t)(&sctx->stack);
+    return init_len != sctx->stack.len;
 }
 
 scope_id_t scope_ctx_top_id(scope_ctx_t const *sctx)

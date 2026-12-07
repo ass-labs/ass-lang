@@ -5,6 +5,7 @@
 #include "ast/block.h"
 #include "ast/expr.h"
 #include "ast/stmt.h"
+#include "core/collection/hash_map.h"
 #include "core/collection/vec.h"
 #include "diag/diag.h"
 #include "semantic/analyzer.h"
@@ -403,18 +404,19 @@ static expr_analysis_res_t check_expr(sema_t *sema, expr_t const *expr,
 
         case EXPR_IDENT:
         {
-            sym_id_t const *sym_id =
-                sema_resolve_ident(sema, &expr->data.ident);
-            if (sym_id == NULL)
+            place_res_t res = sema_resolve_place(sema, expr);
+            if (res.root == NULL)
             {
                 ty_id = sema->tctx.builtin_tys._error;
                 break;
             }
 
-            sym_t const *sym = sym_table_get(&sema->sym_table, *sym_id);
+            sym_t const *sym = sym_table_get(&sema->sym_table, *res.root);
+            sym_state_t *state =
+                sym_table_get_mut_state(&sema->sym_table, *res.root);
 
-            // TODO: update state based on initialization and usage
-            // sym->read = true;
+            state->used = true;
+            // TODO: check initialization of the symbol
             // check_initialized(sema, sym, name);
 
             ty_id = sym->ty;
@@ -579,10 +581,28 @@ static void check_stmt(sema_t *sema, stmt_t const *stmt);
 
 static void check_block(sema_t *sema, block_t const *block)
 {
-    scope_enter(sema->sctx, {
-        for (size_t i = 0; i < block->stmts.len; ++i)
-            check_stmt(sema, &block->stmts.data[i]);
-    });
+    // scope_enter(sema->sctx, {
+    //     for (size_t i = 0; i < block->stmts.len; ++i)
+    //         check_stmt(sema, &block->stmts.data[i]);
+
+    //     scope_t const *scope = scope_ctx_top(&sema->sctx);
+    //     hm_iter(string_slice_t, sym_id_t, entry, scope->syms, {
+    //         sym_state_t const *state =
+    //             vec_get(sym_state_t)(&sema->sym_table.states, entry->val);
+    //         if (state == NULL)
+    //             continue;
+
+    //         sym_t const *sym =
+    //             vec_get(sym_t)(&sema->sym_table.symbols, entry->val);
+    //         if (sym == NULL)
+    //             continue;
+
+    //         diag_ctx_add(sema->dctx, DIAG_WARNING, sym->name.span,
+    //                      "unused variable `" slice_fmt "`",
+    //                      use(sym->name.lexeme));
+    //     })
+    // });
+    sema_scope_enter(block->stmts);
 }
 
 static ty_id_t resolve_ty(sema_t *sema, n_ty_t const *ty)
@@ -691,6 +711,7 @@ static void check_decl(sema_t *sema, struct decl_stmt_t const *decl)
 
         res.sym->name = item->name;
         res.sym->ty = ty_id;
+        res.state->init = item->val != NULL ? INIT_FULL : INIT_NONE;
 
         scope_store(scope, item->name.lexeme, res.id);
 
@@ -1017,8 +1038,9 @@ sym_id_t const *sema_resolve_lvalue_expr(sema_t *sema, expr_t const *expr);
 
 bool sema_analyze(sema_t *sema, program_node_t const *program)
 {
-    for (size_t i = 0; i < program->stmts.len; ++i)
-        check_stmt(sema, &program->stmts.data[i]);
+    sema_scope_enter(program->stmts);
+    // for (size_t i = 0; i < program->stmts.len; ++i)
+    //     check_stmt(sema, &program->stmts.data[i]);
 
     return sema->dctx->count[1] == 0;
 }
