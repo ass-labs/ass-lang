@@ -132,15 +132,15 @@ static n_ty_t lower_ty(pt_node_t const *node)
     for (size_t i = node->children.len; i-- > 1;)
     {
         pt_node_t const *suffix = child(node, i);
+        bool is_static = suffix->children.len == 3;
 
         // "[" "]" is dynamic, "[" <expr> "]" is static. The size stays an
         // unevaluated expression; sema checks it is a positive constant.
-        expr_t *size =
-            suffix->children.len == 3 ? lower_expr(child(suffix, 1)) : NULL;
+        expr_t *size = is_static ? lower_expr(child(suffix, 1)) : NULL;
 
-        // moves the previous `ty` onto the heap as the element type
+        span_t prev_span = ty.span;
         ty = ty_new_array(tok_of(child(suffix, 0)), ty, size);
-        ty.span = span_merge(ty.span, child(suffix, 2)->tok->span);
+        ty.span = span_merge(prev_span, child(suffix, is_static + 1)->tok->span);
     }
 
     return ty;

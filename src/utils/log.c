@@ -40,7 +40,7 @@ void vdprint(char const *fmt, va_list args)
     if (!CONFIG.debug)
         return;
 
-    fprintf(stderr, rgb_fg("1", "150;0;220") "[DEBUG] " RESET);
+    fprintf(stderr, rgb_fg("1", "100;0;220") "[DEBUG] " RESET);
     vfprintf(stderr, fmt, args);
 }
 

@@ -27,6 +27,8 @@ typedef struct
     {
         TY_ERROR,
 
+        // TODO: add TY_INFER
+
         /// Whole number (`wnum`)
         TY_WNUM,
         /// Decimal number (`dnum`)
@@ -50,7 +52,6 @@ typedef union ty_data_t ty_data_t;
 declare_vec(ty_t);
 
 hasher_decl(ty_kind_t);
-eq_decl(ty_kind_t);
 
 hasher_decl(ty_data_t);
 
@@ -65,30 +66,45 @@ typedef struct
 
 declare_vec(ty_inst_t);
 
-// #define TY_ERROR (&ty_error)
-// #define TY_WNUM (&ty_wnum)
-// #define TY_DNUM (&ty_dnum)
-// #define TY_BOOL (&ty_bool)
-// #define TY_CHAR (&ty_char)
-// #define TY_STR (&ty_str)
-
 declare_hm(ty_t, ty_id_t);
 
-/// The interner for array types. Scalars are static and need no storage.
+typedef struct ty_ctx_t ty_ctx_t;
+
 typedef struct
 {
+    bool (*right)(ty_ctx_t *tctx, ty_id_t ty);
+    ty_id_t result, left;
+} bin_op_tys_t;
+
+declare_vec(bin_op_tys_t);
+declare_hm(token_kind_t, vec(bin_op_tys_t));
+
+typedef struct
+{
+    ty_id_t result, left, right;
+} bin_op_t;
+
+struct ty_ctx_t
+{
+    hash_map(token_kind_t, vec(bin_op_tys_t)) bin_ops;
+
     hash_map(ty_t, ty_id_t) l_tbl;
     vec(ty_t) tys;
+
     struct
     {
-        ty_id_t _error, _wnum, _dnum, _bool, _char;
+        ty_id_t _error, _wnum, _dnum, _bool, _char, _str;
     } builtin_tys;
-} ty_ctx_t;
+};
 
 void ty_ctx_new(ty_ctx_t *tctx);
 void ty_ctx_free(ty_ctx_t *tctx);
 
 void ty_ctx_init_builtin(ty_ctx_t *tctx);
+void ty_ctx_init_bin_ops(ty_ctx_t *tctx);
+
+bool ty_ctx_find_candidate_bin_op(ty_ctx_t *tctx, bin_op_t *candidate,
+                                  token_kind_t op, ty_id_t left, ty_id_t right);
 
 ty_id_t ty_ctx_intern(ty_ctx_t *tctx, ty_t ty);
 ty_t const *ty_ctx_get(ty_ctx_t const *tctx, ty_id_t id);
@@ -101,6 +117,7 @@ ty_id_t ty_ctx_make_wnum_ty(ty_ctx_t *tctx);
 ty_id_t ty_ctx_make_dnum_ty(ty_ctx_t *tctx);
 ty_id_t ty_ctx_make_bool_ty(ty_ctx_t *tctx);
 ty_id_t ty_ctx_make_char_ty(ty_ctx_t *tctx);
+ty_id_t ty_ctx_make_str_ty(ty_ctx_t *tctx);
 ty_id_t ty_ctx_make_array_ty(ty_ctx_t *tctx, ty_id_t inner_ty_id, size_t n);
 
 void ty_ctx_ty_fmt(ty_ctx_t *tctx, string_t *out, ty_id_t ty_id);

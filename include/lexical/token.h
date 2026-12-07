@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 
+#include "core/collection/hash_map.h"
 #include "core/collection/vec.h"
 #include "core/string/slice.h"
 #include "span.h"
@@ -110,6 +111,9 @@ typedef enum : uint8_t
 
     ____tok_count,
 } token_kind_t;
+
+hasher_decl(token_kind_t);
+eq_decl(token_kind_t);
 
 #define is_keyword(kind) ((kind) > ____tok_kw_start && (kind) < ____tok_kw_end)
 #define is_reserved(kind) ((kind) > ____tok_rw_start && (kind) < ____tok_rw_end)

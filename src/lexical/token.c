@@ -2,6 +2,21 @@
 
 define_vec(token_t);
 
+hasher_decl(token_kind_t)
+{
+    uint8_t x = (uint8_t)(*val);
+
+    x ^= x >> 16;
+    x *= 0x85ebca6bU;
+    x ^= x >> 13;
+    x *= 0xc2b2ae35U;
+    x ^= x >> 16;
+
+    return (size_t)x;
+}
+
+eq_decl(token_kind_t) { return *a == *b; }
+
 char const *TOKEN_KIND_STRS[____tok_count] = {
     [TOK_PLUS] = "+",
     [TOK_MINUS] = "-",

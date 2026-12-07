@@ -110,7 +110,7 @@
 
 #define hm_insert(K, V) concat(hm_kv(K, V), _hm_insert)
 #define decl_hm_insert(K, V)                                                   \
-    void hm_insert(K, V)(hash_map(K, V) * hm, K key, V val)
+    V *hm_insert(K, V)(hash_map(K, V) * hm, K key, V val)
 #define def_hm_insert(K, V)                                                    \
     decl_hm_insert(K, V)                                                       \
     {                                                                          \
@@ -128,7 +128,8 @@
                                                                                \
                 curr->key = key;                                               \
                 curr->val = val;                                               \
-                return;                                                        \
+                                                                               \
+                return &curr->val;                                             \
             }                                                                  \
         }                                                                      \
                                                                                \
@@ -145,6 +146,8 @@
         node->next = hm->entries[hash];                                        \
         hm->entries[hash] = node;                                              \
         ++hm->len;                                                             \
+                                                                               \
+        return &node->val;                                                     \
     }
 
 #define hm_get(K, V) concat(hm_kv(K, V), _hm_get)
