@@ -44,7 +44,7 @@ static void highlight_message(string_t *new_msg, char const *color,
                               string_slice_t message)
 {
     bool colored = false;
-    string_init_wcap(new_msg, message.n);
+    string_init_wcap(new_msg, 8);
 
     for (size_t i = 0; i < message.n; ++i)
     {

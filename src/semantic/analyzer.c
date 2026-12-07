@@ -126,27 +126,6 @@ typedef struct
 //     free(state->maybe);
 // }
 
-// ---------------------------------------------------------------------------
-// Expressions
-// ---------------------------------------------------------------------------
-
-/// Token where `expr` starts in the source.
-// static token_t const *expr_start(expr_t const *expr)
-// {
-//     switch (expr->kind)
-//     {
-//         case EXPR_LITERAL:
-//             return &expr->data.literal;
-//         case EXPR_IDENT:
-//             return &expr->data.ident;
-//         case EXPR_UNARY:
-//             return &expr->data.unary.op;
-//         case EXPR_BINARY:
-//             return expr_start(expr->data.binary.lhs);
-//     }
-//     return NULL;
-// }
-
 /// Checks that `sym` holds a value before it is read at `at`.
 // static void check_initialized(sema_t *sema, symbol_t *sym, token_t const *at)
 // {
@@ -368,6 +347,42 @@ static ty_id_t check_index(sema_t *sema, ty_id_t base_ty_id, expr_t const *expr)
     return data.ty;
 }
 
+static void check_initialized(sema_t *sema, sym_t const *sym,
+                              sym_state_t const *state, span_t usage_span)
+{
+    switch (state->init)
+    {
+        case INIT_NONE:
+        {
+            diag_t *diag =
+                diag_ctx_add(sema->dctx, DIAG_ERROR, usage_span,
+                             "variable `" slice_fmt "` is uninitialized.",
+                             use(sym->name.lexeme));
+            diag_note(diag, DIAG_DET_HELP, sym->name.span,
+                      "no control path in the scope initializes `" slice_fmt
+                      "`.",
+                      use(sym->name.lexeme));
+            break;
+        }
+
+        case INIT_PARTIAL:
+        {
+            diag_t *diag =
+                diag_ctx_add(sema->dctx, DIAG_WARNING, usage_span,
+                             "variable `" slice_fmt "` may not be initialized.",
+                             use(sym->name.lexeme));
+            diag_note(diag, DIAG_DET_HELP, sym->name.span,
+                      "some control path in the scope may not fully "
+                      "initialize `" slice_fmt "`.",
+                      use(sym->name.lexeme));
+            break;
+        }
+
+        default:
+            break;
+    }
+}
+
 static expr_analysis_res_t check_expr(sema_t *sema, expr_t const *expr,
                                       ty_inst_t const *expected)
 {
@@ -416,8 +431,7 @@ static expr_analysis_res_t check_expr(sema_t *sema, expr_t const *expr,
                 sym_table_get_mut_state(&sema->sym_table, *res.root);
 
             state->used = true;
-            // TODO: check initialization of the symbol
-            // check_initialized(sema, sym, name);
+            check_initialized(sema, sym, state, expr->span);
 
             ty_id = sym->ty;
             break;
@@ -433,7 +447,21 @@ static expr_analysis_res_t check_expr(sema_t *sema, expr_t const *expr,
 
         case EXPR_INDEX:
         {
-            ty_id = sema_resolve_place(sema, expr).ty_id;
+            place_res_t res = sema_resolve_place(sema, expr);
+            if (res.root == NULL)
+            {
+                ty_id = sema->tctx.builtin_tys._error;
+                break;
+            }
+
+            sym_t const *sym = sym_table_get(&sema->sym_table, *res.root);
+            sym_state_t *state =
+                sym_table_get_mut_state(&sema->sym_table, *res.root);
+
+            state->used = true;
+            check_initialized(sema, sym, state, expr->span);
+
+            ty_id = res.ty_id;
             break;
         }
 
@@ -903,11 +931,17 @@ static void check_input(sema_t *sema, struct input_stmt_t const *input)
         expr_ptr_t const target = *vec_get(expr_ptr_t)(&input->targets, i);
         place_res_t p_res = sema_resolve_place(sema, target);
 
-        if (p_res.root != NULL)
+        if (p_res.root == NULL)
+        {
+            diag_ctx_add(
+                sema->dctx, DIAG_ERROR, target->span,
+                "cannot store read value to non-`lvalue` expressions.");
             continue;
+        }
 
-        diag_ctx_add(sema->dctx, DIAG_ERROR, target->span,
-                     "cannot store read value to non-`lvalue` expressions.");
+        sym_state_t *state =
+            sym_table_get_mut_state(&sema->sym_table, *p_res.root);
+        state->init = p_res.whole ? INIT_FULL : INIT_PARTIAL;
     }
 }
 
