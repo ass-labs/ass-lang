@@ -215,23 +215,37 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
                    wnum_dnum_char_ty_checker)
     }
 
-    { // ^ - always results in a `wnum`
+    { // // - always results in a `wnum`
         vec(bin_op_tys_t) *bin_ops = hm_insert(token_kind_t, vec(bin_op_tys_t))(
-            &tctx->bin_ops, TOK_CARET, (vec(bin_op_tys_t)){0});
+            &tctx->bin_ops, TOK_SLASH_SLASH, (vec(bin_op_tys_t)){0});
+        vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
+
+        ty_id_t result_tys[] = {tctx->builtin_tys._wnum,
+                                tctx->builtin_tys._wnum,
+                                tctx->builtin_tys._wnum};
+        bin_op_def(wnum_dnum_char_left_tys, result_tys,
+                   wnum_dnum_char_ty_checker)
+    }
+
+    { // %
+        vec(bin_op_tys_t) *bin_ops = hm_insert(token_kind_t, vec(bin_op_tys_t))(
+            &tctx->bin_ops, TOK_SLASH_SLASH, (vec(bin_op_tys_t)){0});
+        vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
+
+        ty_id_t left_result_tys[] = {tctx->builtin_tys._wnum,
+                                     tctx->builtin_tys._dnum,
+                                     tctx->builtin_tys._char};
+        bin_op_def(left_result_tys, left_result_tys, wnum_dnum_char_ty_checker)
+    }
+
+    { // ^
+        vec(bin_op_tys_t) *bin_ops = hm_insert(token_kind_t, vec(bin_op_tys_t))(
+            &tctx->bin_ops, TOK_PERCENT, (vec(bin_op_tys_t)){0});
         vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
 
         ty_id_t left_result_tys[] = {tctx->builtin_tys._wnum,
                                      tctx->builtin_tys._dnum};
         bin_op_def(left_result_tys, left_result_tys, wnum_ty_checker)
-    }
-
-    { // ^
-        vec(bin_op_tys_t) *bin_ops = hm_insert(token_kind_t, vec(bin_op_tys_t))(
-            &tctx->bin_ops, TOK_SLASH_SLASH, (vec(bin_op_tys_t)){0});
-        vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
-
-        ty_id_t left_tys[] = {tctx->builtin_tys._wnum, tctx->builtin_tys._dnum};
-        bin_op_def(left_tys, left_tys, wnum_dnum_ty_checker)
     }
 
     // Relational

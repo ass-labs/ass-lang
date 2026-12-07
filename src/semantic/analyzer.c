@@ -259,23 +259,6 @@ static ty_id_t check_binary(sema_t *sema, expr_t const *expr)
     bool errored = ty_ctx_is_error(&sema->tctx, l_ty) ||
                    ty_ctx_is_error(&sema->tctx, r_ty);
 
-    // if (is_arith_op(op->kind))
-    // {
-    //     if (has_error)
-    //         return TY_ERROR;
-    //     if (!sem_ty_is_numeric(lhs) || !sem_ty_is_numeric(rhs))
-    //     {
-    //         // TODO
-    //         // report(sema, DIAG_ERROR, op,
-    //         //        "`" slice_fmt "` cannot be applied to `%s` and `%s` (it
-    //         "
-    //             //        "needs `wnum` or `dnum` operands)",
-    //             //        use(op->lexeme), sem_ty_name(lhs),
-    //             sem_ty_name(rhs)); return TY_ERROR;
-    //     }
-    //     return arith_result(op->kind, lhs, rhs);
-    // }
-
     if (errored)
         return sema->tctx.builtin_tys._error;
 
@@ -371,6 +354,9 @@ static expr_analysis_res_t check_expr(sema_t *sema, expr_t const *expr,
                 case TOK_CHAR:
                     ty_id = sema->tctx.builtin_tys._char;
                     break;
+                case TOK_STR:
+                    ty_id = sema->tctx.builtin_tys._str;
+                    break;
 
                 default:
                     panic("invalid literal expressions");
@@ -443,19 +429,42 @@ static expr_analysis_res_t check_expr(sema_t *sema, expr_t const *expr,
         .diag = diag};
 }
 
-// // /// Checks the condition of an `if` or `while`, which must be a `bool`.
-// // static void check_cond(sema_t *sema, expr_t const *cond, char const *stmt)
-// // {
-// //     (void)stmt;
-// //     ty_t ty = check_expr(sema, cond);
-// //     (void)ty;
-// //     // TODO
-// //     // if (ty != TY_BOOL && ty != TY_ERROR)
-// //     //     report(sema, DIAG_ERROR, expr_start(cond),
-// //     //            "the condition of `%s` must be a `bool`, found `%s`",
-// stmt,
-// //     //            sem_ty_name(ty));
-// // }
+typedef enum : uint8_t
+{
+    COND_IF,
+    COND_WHILE,
+} cond_kind_t;
+
+static char const *cond_str(cond_kind_t kind)
+{
+    switch (kind)
+    {
+        case COND_IF:
+            return "if";
+        case COND_WHILE:
+            return "while";
+    }
+
+    return "UNKNOWN";
+}
+
+/// Checks the condition of an `if` or `while`, which must be a `bool`.
+static void check_cond(sema_t *sema, expr_t const *cond, cond_kind_t kind)
+{
+    expr_analysis_res_t res = check_expr(
+        sema, cond,
+        &(ty_inst_t){.id = sema->tctx.builtin_tys._bool, .span = span_invalid});
+
+    if (res.diag != NULL)
+    {
+        drop(string_free) string_t req_ty;
+        ty_ctx_ty_fmt(&sema->tctx, &req_ty, sema->tctx.builtin_tys._bool);
+
+        diag_note(res.diag, DIAG_DET_HELP, res.diag->span,
+                  "condition of `%s` statements must be of type `%s`.",
+                  cond_str(kind), req_ty.data);
+    }
+}
 
 // // /// Whether `expr` divides with `/` anywhere, which makes it a `dnum`.
 // // static bool has_true_division(expr_t const *expr)
@@ -473,12 +482,13 @@ static expr_analysis_res_t check_expr(sema_t *sema, expr_t const *expr,
 // //     }
 // // }
 
-// // /// Reports storing a `src` value in `name`, a variable of type `dst`, if
-// the
-// // /// types don't match. `at` is where the error is reported, and `hint` (or
+// // /// Reports storing a `src` value in `name`, a variable of type `dst`,
+// if the
+// // /// types don't match. `at` is where the error is reported, and `hint`
+// (or
 // // /// `NULL`) is appended to a `dnum` to `wnum` error.
-// // static void check_store(sema_t *sema, token_t const *at, string_slice_t
-// name,
+// // static void check_store(sema_t *sema, token_t const *at,
+// string_slice_t name,
 // //                         ty_t dst, ty_t src, char const *hint)
 // // {
 // //     (void)sema, (void)at, (void)name, (void)hint;
@@ -494,12 +504,13 @@ static expr_analysis_res_t check_expr(sema_t *sema, expr_t const *expr,
 // //     // else if (dst == TY_WNUM && src == TY_DNUM)
 // //     //     report(sema, DIAG_ERROR, at,
 // //     //            "a `dnum` value cannot be stored in `" slice_fmt
-// //     //            "` of type `wnum`, its fractional part would be lost%s",
+// //     //            "` of type `wnum`, its fractional part would be
+// lost%s",
 // //     //            use(name), hint != NULL ? hint : "");
 // //     // else
 // //     //     report(sema, DIAG_ERROR, at,
-// //     //            "mismatched types: `" slice_fmt "` is a `%s`, but the
-// value
+// //     //            "mismatched types: `" slice_fmt "` is a `%s`, but
+// the value
 // //     "
 // //     //            "is a `%s`",
 // //     //            use(name), sem_ty_name(dst), sem_ty_name(src));
@@ -507,7 +518,8 @@ static expr_analysis_res_t check_expr(sema_t *sema, expr_t const *expr,
 
 // // static char const *division_hint(expr_t const *val)
 // // {
-// //     return has_true_division(val) ? " (`/` always gives a `dnum`, use `//`
+// //     return has_true_division(val) ? " (`/` always gives a `dnum`, use
+// `//`
 // "
 // //                                     "for whole-number division)"
 // //                                   : NULL;
@@ -521,15 +533,15 @@ static expr_analysis_res_t check_expr(sema_t *sema, expr_t const *expr,
 // //
 // ---------------------------------------------------------------------------
 
-// // static void check_stmt(sema_t *sema, stmt_t const *stmt);
+static void check_stmt(sema_t *sema, stmt_t const *stmt);
 
-// // static void check_block(sema_t *sema, block_t const *block)
-// // {
-// //     scope_enter(sema->sctx, {
-// //         for (size_t i = 0; i < block->stmts.len; ++i)
-// //             check_stmt(sema, &block->stmts.data[i]);
-// //     });
-// // }
+static void check_block(sema_t *sema, block_t const *block)
+{
+    scope_enter(sema->sctx, {
+        for (size_t i = 0; i < block->stmts.len; ++i)
+            check_stmt(sema, &block->stmts.data[i]);
+    });
+}
 
 static ty_id_t resolve_ty(sema_t *sema, n_ty_t const *ty)
 {
@@ -652,27 +664,26 @@ static void check_decl(sema_t *sema, struct decl_stmt_t const *decl)
     }
 }
 
-// // /// Arithmetic operator a compound assignment applies, e.g.
-// `+` for `+=`.
-// // // static token_kind_t compound_op(token_kind_t op)
-// // // {
-// // //     switch (op)
-// // //     {
-// // //         case TOK_PLUS_EQ:
-// // //             return TOK_PLUS;
-// // //         case TOK_MINUS_EQ:
-// // //             return TOK_MINUS;
-// // //         case TOK_STAR_EQ:
-// // //             return TOK_STAR;
-// // //         case TOK_SLASH_EQ:
-// // //             return TOK_SLASH;
-// // //         case TOK_SLASH_SLASH_EQ:
-// // //             return TOK_SLASH_SLASH;
-// // //         default:
-// // //             panic("unexpected assignment operator %s",
-// // token_kind_name(op));
-// // //     }
-// // // }
+[[maybe_unused]]
+/// Arithmetic operator a compound assignment applies, e.g. `+` for `+=`.
+static token_kind_t compound_op(token_kind_t op)
+{
+    switch (op)
+    {
+        case TOK_PLUS_EQ:
+            return TOK_PLUS;
+        case TOK_MINUS_EQ:
+            return TOK_MINUS;
+        case TOK_STAR_EQ:
+            return TOK_STAR;
+        case TOK_SLASH_EQ:
+            return TOK_SLASH;
+        case TOK_SLASH_SLASH_EQ:
+            return TOK_SLASH_SLASH;
+        default:
+            panic("unexpected assignment operator %s", token_kind_name(op));
+    }
+}
 
 static void check_assign(sema_t *sema, stmt_t const *stmt)
 {
@@ -729,88 +740,81 @@ static void check_assign(sema_t *sema, stmt_t const *stmt)
     // sym->def_init = sym->maybe_init = sym->assigned = true;
 }
 
-// // static void check_if(sema_t *sema, struct if_stmt_t const
-// *_if)
-// // {
-// //     check_cond(sema, _if->cond, "if");
+static void check_if(sema_t *sema, stmt_t const *stmt)
+{
+    assert(stmt->kind == STMT_IF, "stmt must be an if statement");
+    struct if_stmt_t const *_if = &stmt->data._if;
 
-// //     // init_state_t before, after_then;
-// //     // init_state_save(sema, &before);
+    check_cond(sema, _if->cond, COND_IF);
 
-// //     check_block(sema, _if->consequent);
-// //     // init_state_save(sema, &after_then);
+    // // init_state_t before, after_then;
+    // // init_state_save(sema, &before);
 
-// //     // init_state_restore(sema, &before);
-// //     if (_if->alternate != NULL)
-// //         check_block(sema, _if->alternate);
+    check_block(sema, _if->consequent);
+    // init_state_save(sema, &after_then);
 
-// //     // A variable is definitely initialized after the `if`
-// when both branches
-// //     // initialize it (a missing `else` initializes nothing).
-// //     // for (size_t i = 0; i < before.len; ++i)
-// //     // {
-// //     //     // symbol_t *sym = &sema->syms.data[i];
-// //     //     // sym->def_init = sym->def_init &&
-// after_then.def[i];
-// //     //     // sym->maybe_init = sym->maybe_init ||
-// after_then.maybe[i];
-// //     // }
+    // init_state_restore(sema, &before);
+    if (_if->alternate != NULL)
+        check_block(sema, _if->alternate);
 
-// //     // init_state_free(&before);
-// //     // init_state_free(&after_then);
-// // }
+    // A variable is definitely initialized after the `if` when both branches
+    // initialize it (a missing `else` initializes nothing).
+    // for (size_t i = 0; i < before.len; ++i)
+    // {
+    //     // symbol_t *sym = &sema->syms.data[i];
+    //     // sym->def_init = sym->def_init && after_then.def[i];
+    //     // sym->maybe_init = sym->maybe_init || after_then.maybe[i];
+    // }
 
-// // static void check_while(sema_t *sema, struct while_stmt_t
-// const *_while)
-// // {
-// //     // init_state_t before;
-// //     // init_state_save(sema, &before);
+    // init_state_free(&before);
+    // init_state_free(&after_then);
+}
 
-// //     // The body may run after itself, so what it assigns may
-// already hold
-// a
-// //     // value at the start of the next iteration. A silent
-// first pass finds
-// //     // those variables.
-// //     ++sema->silent;
-// //     check_expr(sema, _while->cond);
-// //     check_block(sema, _while->body);
-// //     --sema->silent;
+static void check_while(sema_t *sema, struct while_stmt_t const *_while)
+{
+    // init_state_t before;
+    // init_state_save(sema, &before);
 
-// //     // State at the head of the loop: only what was
-// initialized before it is
-// //     // definite, anything the body assigns is possible.
-// //     // for (size_t i = 0; i < before.len; ++i)
-// //     //     sema->syms.data[i].def_init = before.def[i];
+    // The body may run after itself, so what it assigns may already hold a
+    // value at the start of the next iteration. A silent first pass finds
+    // those variables.
+    // ++sema->silent;
+    // check_expr(sema, _while->cond);
+    // check_block(sema, _while->body);
+    // --sema->silent;
 
-// //     check_cond(sema, _while->cond, "while");
-// //     check_block(sema, _while->body);
+    // State at the head of the loop: only what was initialized before it is
+    // definite, anything the body assigns is possible.
+    // for (size_t i = 0; i < before.len; ++i)
+    //     sema->syms.data[i].def_init = before.def[i];
 
-// //     // The body may not run at all.
-// //     // for (size_t i = 0; i < before.len; ++i)
-// //     // {
-// //     //     // symbol_t *sym = &sema->syms.data[i];
-// //     //     // sym->def_init = before.def[i];
-// //     //     // sym->maybe_init = sym->maybe_init ||
-// before.maybe[i];
-// //     // }
+    check_cond(sema, _while->cond, COND_WHILE);
+    check_block(sema, _while->body);
 
-// //     // init_state_free(&before);
-// // }
+    // The body may not run at all.
+    // for (size_t i = 0; i < before.len; ++i)
+    // {
+    //     // symbol_t *sym = &sema->syms.data[i];
+    //     // sym->def_init = before.def[i];
+    //     // sym->maybe_init = sym->maybe_init || before.maybe[i];
+    // }
 
-// // static void check_input(sema_t *sema, struct input_stmt_t
-// const *input)
-// // {
-// //     (void)sema;
-// //     for (size_t i = 0; i < input->targets.len; ++i)
-// //     {
-// //         // symbol_t *sym = resolve(sema,
-// &input->targets.data[i]);
-// //         // if (sym != NULL)
-// //         //     sym->def_init = sym->maybe_init = sym->assigned
-// = true;
-// //     }
-// // }
+    // init_state_free(&before);
+}
+
+static void check_input(sema_t *sema, struct input_stmt_t const *input)
+{
+    (void)sema, (void)input;
+    for (size_t i = 0; i < input->targets.len; ++i)
+    {
+        [[maybe_unused]]
+        expr_ptr_t const target = *vec_get(expr_ptr_t)(&input->targets, i);
+        // TODO: resolve lvalue expr
+        // symbol_t *sym = resolve(sema, &input->targets.data[i]);
+        // if (sym != NULL)
+        //     sym->def_init = sym->maybe_init = sym->assigned = true;
+    }
+}
 
 static void check_stmt(sema_t *sema, stmt_t const *stmt)
 {
@@ -823,19 +827,18 @@ static void check_stmt(sema_t *sema, stmt_t const *stmt)
             check_assign(sema, stmt);
             break;
         case STMT_IF:
-            // check_if(sema, &stmt->data._if);
+            check_if(sema, stmt);
             break;
         case STMT_WHILE:
-            // check_while(sema, &stmt->data._while);
+            check_while(sema, &stmt->data._while);
             break;
         case STMT_INPUT:
-            // check_input(sema, &stmt->data.input);
+            check_input(sema, &stmt->data.input);
             break;
         case STMT_OUTPUT:
             // Any value can be written, string literals included.
-            // for (size_t i = 0; i < stmt->data.output.vals.len;
-            // ++i)
-            //     check_expr(sema, stmt->data.output.vals.data[i]);
+            for (size_t i = 0; i < stmt->data.output.vals.len; ++i)
+                check_expr(sema, stmt->data.output.vals.data[i], NULL);
 
             break;
     }
