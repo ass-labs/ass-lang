@@ -209,4 +209,17 @@
 #define eq(T) T##_eq
 #define eq_decl(T) bool eq(T)(T const *a, T const *b)
 
+#define hm_iter(K, V, entry, hm, block)                                        \
+    for (size_t i = 0; i < (hm).cap; ++i)                                      \
+    {                                                                          \
+        hm_entry(K, V) *entry = (hm).entries[i];                               \
+        if (entry == NULL)                                                     \
+            continue;                                                          \
+                                                                               \
+        while (entry != NULL)                                                  \
+        {                                                                      \
+            block entry = entry->next;                                         \
+        }                                                                      \
+    }
+
 #endif
