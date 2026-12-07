@@ -17,7 +17,8 @@ typedef struct
 
 static inline span_t decl_item_span(decl_item_t const *item)
 {
-    return span_merge(item->name.span, item->val->span);
+    return item->val != NULL ? span_merge(item->name.span, item->val->span)
+                             : item->name.span;
 }
 
 declare_vec(decl_item_t);
