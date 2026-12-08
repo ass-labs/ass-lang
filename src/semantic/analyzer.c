@@ -659,20 +659,19 @@ static void check_decl(sema_t *sema, struct decl_stmt_t const *decl)
             continue;
         }
 
-        // TODO: perform outer look-up to identify potential shadowing
-        // symbol_t *outer = lookup(sema, item->name.lexeme);
-        sym_t const *outer = NULL;
+        sym_id_t const *outer =
+            scope_ctx_lookup_from(&sema->sctx, 1, item->name.lexeme);
         if (outer != NULL)
         {
-            // TODO
-            // diag_t *diag =
-            //     report(sema, DIAG_WARNING, &item->name,
-            //            "`" slice_fmt "` shadows a variable of an
-            //            enclosing " "scope",
-            //            use(item->name.lexeme));
-            // note_decl(diag, outer,
-            //           "shadowed declaration of `" slice_fmt "`
-            //           here");
+            sym_t const *sym = sym_table_get(&sema->sym_table, *outer);
+            diag_t *diag =
+                diag_ctx_add(sema->dctx, DIAG_WARNING, item->name.span,
+                             "variable `" slice_fmt
+                             "` shadows a variable of an enclosing scope.",
+                             use(item->name.lexeme));
+            diag_note(diag, DIAG_DET_NOTE, sym->name.span,
+                      "shadowed declaration of `" slice_fmt "` here.",
+                      use(sym->name.lexeme));
         }
 
         // The initializer is checked first: in `wnum x = x + 1` the
@@ -683,14 +682,6 @@ static void check_decl(sema_t *sema, struct decl_stmt_t const *decl)
             expr_analysis_res_t val_res =
                 check_expr(sema, item->val,
                            &(ty_inst_t){.id = ty_id, .span = decl->ty.span});
-
-            // sema_ty_check(sema, (ty_inst_t){.id = ty_id, .span =
-            // decl->ty.span},
-            //               (ty_inst_t){val_ty_id, .span = item->val->span});
-
-            // check_store(sema, &item->name, item->name.lexeme, ty,
-            //             check_expr(sema, item->val),
-            //             division_hint(item->val));
         }
 
         sym_cr_t res = sym_table_create(&sema->sym_table);
@@ -979,7 +970,7 @@ place_res_t sema_resolve_place(sema_t *sema, expr_t const *expr)
         }
 
         // The grammar only produces the two cases above for targets, but
-        // keep this so a future expression form can't slip through.
+        // keep this so a future expression form cannot slip through.
         default:
             diag_ctx_add(sema->dctx, DIAG_ERROR, expr->span,
                          "this expression cannot be assigned to.");

@@ -88,7 +88,7 @@ bool sema_analyze(sema_t *sema, program_node_t const *program);
                                                                                \
             if (!state->used)                                                  \
                 diag_ctx_add(sema->dctx, DIAG_WARNING, sym->name.span,         \
-                             "unused variable `" slice_fmt "`",                \
+                             "unused variable `" slice_fmt "`.",                \
                              use(sym->name.lexeme));                           \
         })                                                                     \
     });
