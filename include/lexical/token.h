@@ -3,9 +3,9 @@
 
 #include <stdint.h>
 
-#include "core/collection/hash_map.h"
-#include "core/collection/vec.h"
-#include "core/string/slice.h"
+#include "collection/hash_map.h"
+#include "collection/vec.h"
+#include "string/slice.h"
 #include "span.h"
 
 typedef enum : uint8_t

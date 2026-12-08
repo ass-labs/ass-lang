@@ -4,7 +4,7 @@
 #include <stdbool.h>
 
 #include "ast/program.h"
-#include "core/collection/vec.h"
+#include "collection/vec.h"
 #include "lexical/analyzer.h"
 #include "syntax/parse_tree.h"
 

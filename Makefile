@@ -39,55 +39,67 @@ ifeq ($(PLATFORM),win)
     LDLIBS += -lshlwapi
 endif
 
-OUT_FILE := ass
-SRC_DIR := src
-BUILD_DIR := build
-OBJ_DIR := obj/$(PLATFORM)
+OUT_FILE  := ass
+SRC_DIR   := src
+BUILD_DIR := build/$(PLATFORM)
+OBJ_DIR   := obj/$(PLATFORM)
 
-CCFLAGS := -g -O2 -Wall -Wextra -Werror -std=gnu11 -Iinclude -MMD -MP
+DEPS_DIR := deps
+
+# Fetch submodules automatically if deps/ is empty
+ifeq ($(wildcard $(DEPS_DIR)/*/Makefile),)
+    $(shell git submodule update --init --recursive)
+endif
+
+# Every folder in deps/ that has a Makefile is a dependency
+DEP_DIRS := $(patsubst %/Makefile,%,$(wildcard $(DEPS_DIR)/*/Makefile))
+DEP_LIBS := $(foreach d,$(DEP_DIRS),$(d)/build/$(PLATFORM)/lib.a)
+DEP_INC  := $(foreach d,$(DEP_DIRS),-I$(d)/include)
+
+CCFLAGS := -g -O2 -Wall -Wextra -Werror -std=gnu11 -Iinclude $(DEP_INC) -MMD -MP
 
 rwildcard = $(foreach d,$(wildcard $1*),$(call rwildcard,$d/,$2) $(filter $(subst *,%,$2),$d))
 
 SOURCES := $(call rwildcard,$(SRC_DIR)/,*.c)
 OBJECTS := $(SOURCES:$(SRC_DIR)/%.c=$(OBJ_DIR)/%.o)
-DEPS := $(OBJECTS:.o=.d)
-TARGET := $(BUILD_DIR)/$(OUT_FILE)$(EXE)
+DEPS    := $(OBJECTS:.o=.d)
+TARGET  := $(BUILD_DIR)/$(OUT_FILE)$(EXE)
 
-SAMPLE_PROJ_SRC := tests/sample_proj/src/main.ass
+.PHONY: all run qr tests clean vars FORCE
 
-.PHONY: all run clean vars
-
-build: $(TARGET)
+all: $(TARGET)
 
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c
 	@$(call MKDIR,$(dir $@))
 	$(CC) $(CCFLAGS) -c $< -o $@
 
-$(TARGET): $(OBJECTS)
-	@$(call MKDIR,$(BUILD_DIR))
-	$(CC) $(OBJECTS) $(LDFLAGS) $(LDLIBS) -o $@
+# Build each dep with its own Makefile
+$(DEP_LIBS): FORCE
+	$(MAKE) -C $(@:%/build/$(PLATFORM)/lib.a=%) lib PLATFORM=$(PLATFORM) CC="$(CC)"
 
-run: build
+$(TARGET): $(OBJECTS) $(DEP_LIBS)
+	@$(call MKDIR,$(dir $@))
+	$(CC) $(OBJECTS) $(DEP_LIBS) $(LDFLAGS) $(LDLIBS) -o $@
+
+run: $(TARGET)
 	$(call RUN,$(TARGET)) $(ARGS)
 
-qr: build
+qr: $(TARGET)
 	$(call RUN,$(TARGET)) run tests/src/sample.ass
 
-# rt: build
-#     $(call RUN,$(TARGET)) run tests/src/sample.ass
-
-tests: build
-	ARGS="tests"
-	$(MAKE) run
+tests: $(TARGET)
+	$(MAKE) run ARGS="tests"
 
 vars:
-	@echo Platform: $(PLATFORM) (host: $(HOST))
-	@echo Shell: $(SHELL) (cmd mode: $(if $(CMD_SHELL),yes,no))
-	@echo Sources: $(SOURCES)
-	@echo Objects: $(OBJECTS)
+	@echo Platform: $(PLATFORM), host: $(HOST)
+	@echo $(DEP_INC)
+	@echo $(DEP_LIBS)
 
 clean:
-	-$(call RMDIR,$(BUILD_DIR))
+	-$(call RMDIR,build)
 	-$(call RMDIR,obj)
+	$(foreach d,$(DEP_DIRS),$(MAKE) -C $(d) clean &&) cd .
+
+FORCE:
 
 -include $(DEPS)

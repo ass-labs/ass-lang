@@ -1,7 +1,7 @@
 #ifndef __CMD_CMD_H__
 #define __CMD_CMD_H__
 
-#include "core/string/slice.h"
+#include "string/slice.h"
 
 typedef struct
 {

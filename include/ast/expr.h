@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "core/collection/vec.h"
+#include "collection/vec.h"
 #include "lexical/token.h"
 
 typedef struct expr_t expr_t;

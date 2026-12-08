@@ -3,9 +3,9 @@
 
 #include <stdint.h>
 
-#include "core/collection/vec.h"
-#include "core/string/slice.h"
-#include "core/string/string.h"
+#include "collection/vec.h"
+#include "string/slice.h"
+#include "string/string.h"
 
 #define span_invalid ((span_t){.offset = UINT32_MAX, .len = UINT16_MAX})
 #define span_eq(a, b) ((a).offset == (b).offset && (a).len == (b).len)

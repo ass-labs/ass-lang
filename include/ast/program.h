@@ -2,7 +2,7 @@
 #define __AST_PROGRAM_H__
 
 #include "ast/stmt.h"
-#include "core/collection/vec.h"
+#include "collection/vec.h"
 
 typedef struct
 {

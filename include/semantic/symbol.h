@@ -1,7 +1,7 @@
 #ifndef __SEMANTIC_SYMBOL_H__
 #define __SEMANTIC_SYMBOL_H__
 
-#include "core/collection/hash_map.h"
+#include "collection/hash_map.h"
 #include "lexical/token.h"
 #include "semantic/ty.h"
 

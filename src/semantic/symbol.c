@@ -1,5 +1,5 @@
 #include "semantic/symbol.h"
-#include "core/collection/hash_map.h"
+#include "collection/hash_map.h"
 #include "utils/guard.h"
 
 define_vec(sym_t);

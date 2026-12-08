@@ -6,8 +6,8 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#include "core/collection/vec.h"
-#include "core/string/slice.h"
+#include "collection/vec.h"
+#include "string/slice.h"
 #include "span.h"
 
 typedef enum : uint8_t

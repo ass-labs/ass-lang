@@ -2,7 +2,7 @@
 #define __CMD_MANAGER_H__
 
 #include "cmd/cmd.h"
-#include "core/collection/hash_map.h"
+#include "collection/hash_map.h"
 
 declare_hm(string_slice_t, cmd_t);
 

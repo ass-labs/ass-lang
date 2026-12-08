@@ -1,8 +1,8 @@
 #ifndef __SEMANTIC_SCOPE_H__
 #define __SEMANTIC_SCOPE_H__
 
-#include "core/collection/hash_map.h"
-#include "core/collection/vec.h"
+#include "collection/hash_map.h"
+#include "collection/vec.h"
 #include "semantic/symbol.h"
 
 typedef struct

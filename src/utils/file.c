@@ -1,5 +1,5 @@
 #include "utils/file.h"
-#include "core/string/string.h"
+#include "string/string.h"
 #include "utils/drop.h"
 #include "utils/numeric.h"
 

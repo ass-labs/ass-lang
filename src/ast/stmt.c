@@ -1,6 +1,6 @@
 #include "ast/stmt.h"
 #include "ast/block.h"
-#include "core/collection/vec.h"
+#include "collection/vec.h"
 
 define_vec(stmt_t);
 define_vec(decl_item_t);

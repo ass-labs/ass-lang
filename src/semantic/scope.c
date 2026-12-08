@@ -1,6 +1,6 @@
 #include "semantic/scope.h"
-#include "core/collection/hash_map.h"
-#include "core/collection/vec.h"
+#include "collection/hash_map.h"
+#include "collection/vec.h"
 #include "utils/guard.h"
 
 define_vec(scope_t);

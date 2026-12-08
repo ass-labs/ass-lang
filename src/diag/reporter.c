@@ -1,7 +1,7 @@
 #include <math.h>
 
-#include "core/collection/vec.h"
-#include "core/string/string.h"
+#include "collection/vec.h"
+#include "string/string.h"
 #include "diag/reporter.h"
 #include "utils/drop.h"
 #include "utils/file.h"

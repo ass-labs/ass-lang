@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "core/collection/vec.h"
+#include "collection/vec.h"
 #include "diag/diag.h"
 #include "lexical/analyzer.h"
 #include "lexical/dfa.h"

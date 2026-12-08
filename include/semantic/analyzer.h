@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 #include "ast/program.h"
-#include "core/collection/vec.h"
+#include "collection/vec.h"
 #include "diag/diag.h"
 #include "semantic/scope.h"
 #include "semantic/symbol.h"

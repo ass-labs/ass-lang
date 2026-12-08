@@ -1,8 +1,8 @@
 #include <stdarg.h>
 #include <stdlib.h>
 
-#include "core/collection/vec.h"
-#include "core/string/string.h"
+#include "collection/vec.h"
+#include "string/string.h"
 #include "diag/diag.h"
 #include "utils/control.h"
 

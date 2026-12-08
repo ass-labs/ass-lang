@@ -1,6 +1,6 @@
 # `core` Documentation
 
-## `core/collection/`
+## `collection/`
 
 ### `vec.h`
 

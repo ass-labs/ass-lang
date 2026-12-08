@@ -1,1 +1,6 @@
-bool test = 1 + 1
+wnum i = 0, j = 0
+while (i < 10) {
+    write("i:", i)
+    wnum j = 123
+    i += 1
+}

@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-#include "core/collection/vec.h"
+#include "collection/vec.h"
 #include "lexical/token.h"
 #include "syntax/grammar.h"
 

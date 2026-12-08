@@ -1,8 +1,8 @@
 #ifndef __UTILS_FILE_H__
 #define __UTILS_FILE_H__
 
-#include "core/string/slice.h"
-#include "core/string/string.h"
+#include "string/slice.h"
+#include "string/string.h"
 #include <stdio.h>
 #include <string.h>
 

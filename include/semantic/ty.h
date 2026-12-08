@@ -5,8 +5,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "core/collection/hash_map.h"
-#include "core/collection/vec.h"
+#include "collection/hash_map.h"
+#include "collection/vec.h"
 #include "lexical/token.h"
 
 typedef size_t ty_id_t;

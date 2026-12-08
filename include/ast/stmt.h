@@ -3,7 +3,7 @@
 
 #include "ast/expr.h"
 #include "ast/ty.h"
-#include "core/collection/vec.h"
+#include "collection/vec.h"
 
 struct block_t;
 

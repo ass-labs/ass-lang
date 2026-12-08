@@ -2,8 +2,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "core/collection/hash_map.h"
-#include "core/string/string.h"
+#include "collection/hash_map.h"
+#include "string/string.h"
 #include "semantic/ty.h"
 #include "utils/drop.h"
 #include "utils/guard.h"

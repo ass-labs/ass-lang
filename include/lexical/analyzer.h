@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#include "core/string/slice.h"
+#include "string/slice.h"
 #include "diag/diag.h"
 #include "lexical/token.h"
 

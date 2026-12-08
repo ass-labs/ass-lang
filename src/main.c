@@ -2,9 +2,9 @@
 #include <string.h>
 
 #include "cmd/manager.h"
-#include "core/collection/hash_map.h"
-#include "core/collection/slice.h"
-#include "core/string/slice.h"
+#include "collection/hash_map.h"
+#include "collection/slice.h"
+#include "string/slice.h"
 #include "utils/drop.h"
 #include "utils/log.h"
 
