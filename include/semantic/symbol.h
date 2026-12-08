@@ -31,6 +31,9 @@ typedef struct
 
 declare_vec(sym_state_t);
 
+typedef enum sym_state_init_t sym_state_init_t;
+declare_vec(sym_state_init_t);
+
 typedef struct
 {
     vec(sym_t) symbols;
@@ -39,6 +42,19 @@ typedef struct
 
 void sym_table_new(sym_table_t *table);
 void sym_table_free(sym_table_t *table);
+
+typedef struct
+{
+    sym_state_init_t *data;
+    size_t n;
+} sym_init_snapshot_t;
+
+void sym_init_snapshot_init(sym_init_snapshot_t *snap, size_t n);
+void sym_init_snapshot_free(sym_init_snapshot_t *snap);
+
+void sym_table_init_snap(sym_table_t *table, sym_init_snapshot_t *snap);
+void sym_table_init_adapt(sym_table_t *table, sym_init_snapshot_t *snap);
+void sym_table_init_join(sym_table_t *table, sym_init_snapshot_t *snap);
 
 typedef struct
 {
@@ -53,5 +69,7 @@ sym_t *sym_table_get_mut(sym_table_t *table, sym_id_t id);
 
 sym_state_t const *sym_table_get_state(sym_table_t const *table, sym_id_t id);
 sym_state_t *sym_table_get_mut_state(sym_table_t *table, sym_id_t id);
+
+bool sym_table_sym_init(sym_table_t *table, sym_id_t id, sym_state_init_t init);
 
 #endif

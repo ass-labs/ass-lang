@@ -17,8 +17,6 @@
 #include "utils/drop.h"
 #include "utils/guard.h"
 
-define_vec(symbol_t);
-
 // static bool same_name(string_slice_t a, string_slice_t b)
 // {
 //     return a.n == b.n && memcmp(a.data, b.data, a.n) == 0;
@@ -418,6 +416,7 @@ static expr_analysis_res_t check_expr(sema_t *sema, expr_t const *expr,
         }
 
         case EXPR_IDENT:
+        case EXPR_INDEX:
         {
             place_res_t res = sema_resolve_place(sema, expr);
             if (res.root == NULL)
@@ -444,26 +443,6 @@ static expr_analysis_res_t check_expr(sema_t *sema, expr_t const *expr,
         case EXPR_BINARY:
             ty_id = check_binary(sema, expr);
             break;
-
-        case EXPR_INDEX:
-        {
-            place_res_t res = sema_resolve_place(sema, expr);
-            if (res.root == NULL)
-            {
-                ty_id = sema->tctx.builtin_tys._error;
-                break;
-            }
-
-            sym_t const *sym = sym_table_get(&sema->sym_table, *res.root);
-            sym_state_t *state =
-                sym_table_get_mut_state(&sema->sym_table, *res.root);
-
-            state->used = true;
-            check_initialized(sema, sym, state, expr->span);
-
-            ty_id = res.ty_id;
-            break;
-        }
 
         case EXPR_ARRAY_LIT:
         {
@@ -609,27 +588,6 @@ static void check_stmt(sema_t *sema, stmt_t const *stmt);
 
 static void check_block(sema_t *sema, block_t const *block)
 {
-    // scope_enter(sema->sctx, {
-    //     for (size_t i = 0; i < block->stmts.len; ++i)
-    //         check_stmt(sema, &block->stmts.data[i]);
-
-    //     scope_t const *scope = scope_ctx_top(&sema->sctx);
-    //     hm_iter(string_slice_t, sym_id_t, entry, scope->syms, {
-    //         sym_state_t const *state =
-    //             vec_get(sym_state_t)(&sema->sym_table.states, entry->val);
-    //         if (state == NULL)
-    //             continue;
-
-    //         sym_t const *sym =
-    //             vec_get(sym_t)(&sema->sym_table.symbols, entry->val);
-    //         if (sym == NULL)
-    //             continue;
-
-    //         diag_ctx_add(sema->dctx, DIAG_WARNING, sym->name.span,
-    //                      "unused variable `" slice_fmt "`",
-    //                      use(sym->name.lexeme));
-    //     })
-    // });
     sema_scope_enter(block->stmts);
 }
 
@@ -703,7 +661,7 @@ static void check_decl(sema_t *sema, struct decl_stmt_t const *decl)
 
         // TODO: perform outer look-up to identify potential shadowing
         // symbol_t *outer = lookup(sema, item->name.lexeme);
-        symbol_t *outer = NULL;
+        sym_t const *outer = NULL;
         if (outer != NULL)
         {
             // TODO
@@ -739,9 +697,10 @@ static void check_decl(sema_t *sema, struct decl_stmt_t const *decl)
 
         res.sym->name = item->name;
         res.sym->ty = ty_id;
-        res.state->init = item->val != NULL ? INIT_FULL : INIT_NONE;
 
         scope_store(scope, item->name.lexeme, res.id);
+        sym_table_sym_init(&sema->sym_table, res.id,
+                           item->val != NULL ? INIT_FULL : INIT_NONE);
 
         // TODO: create state entry for the symbol for later analyses
         // bool init = item->val != NULL;
@@ -786,12 +745,9 @@ static void check_assign(sema_t *sema, stmt_t const *stmt)
 
     place_res_t t_res = sema_resolve_place(sema, assign->target);
     if (t_res.root == NULL)
-    {
-        diag_ctx_add(sema->dctx, DIAG_ERROR, assign->target->span,
-                     "assignment target must yield an `lvalue`.");
-
         return;
-    }
+
+    sym_id_t sym_id = *t_res.root;
 
     // TODO: check whether the left/target is an lvalue
     // and retrieve the necessary information
@@ -812,11 +768,14 @@ static void check_assign(sema_t *sema, stmt_t const *stmt)
             diag_note(v_res.diag, DIAG_DET_HELP, v_res.diag->span,
                       "value being assigned must be of type `%s`.",
                       target_ty.data);
-            return;
         }
     }
     else
     {
+        sym_t const *sym = sym_table_get(&sema->sym_table, sym_id);
+        sym_state_t *state = sym_table_get_mut_state(&sema->sym_table, sym_id);
+
+        check_initialized(sema, sym, state, assign->target->span);
         ty_id_t val_ty_id = check_expr(sema, assign->val, NULL).ty_id;
 
         token_kind_t op = compound_op(assign->op.kind);
@@ -833,7 +792,6 @@ static void check_assign(sema_t *sema, stmt_t const *stmt)
                          "cannot operate on and assign value of type `%s` to "
                          "an lvalue of type `%s`.",
                          val_ty.data, target_ty.data);
-            return;
         }
     }
 
@@ -859,7 +817,8 @@ static void check_assign(sema_t *sema, stmt_t const *stmt)
     //     }
     // }
 
-    // sym->def_init = sym->maybe_init = sym->assigned = true;
+    sym_table_sym_init(&sema->sym_table, sym_id,
+                       t_res.whole ? INIT_FULL : INIT_PARTIAL);
 }
 
 static void check_if(sema_t *sema, stmt_t const *stmt)
@@ -869,59 +828,30 @@ static void check_if(sema_t *sema, stmt_t const *stmt)
 
     check_cond(sema, _if->cond, COND_IF);
 
-    // // init_state_t before, after_then;
-    // // init_state_save(sema, &before);
+    drop(sym_init_snapshot_free) sym_init_snapshot_t initial;
+    sym_table_init_snap(&sema->sym_table, &initial);
 
     check_block(sema, _if->consequent);
-    // init_state_save(sema, &after_then);
 
-    // init_state_restore(sema, &before);
+    drop(sym_init_snapshot_free) sym_init_snapshot_t conseq;
+    sym_table_init_snap(&sema->sym_table, &conseq);
+
+    sym_table_init_adapt(&sema->sym_table, &initial);
     if (_if->alternate != NULL)
         check_block(sema, _if->alternate);
 
-    // A variable is definitely initialized after the `if` when both branches
-    // initialize it (a missing `else` initializes nothing).
-    // for (size_t i = 0; i < before.len; ++i)
-    // {
-    //     // symbol_t *sym = &sema->syms.data[i];
-    //     // sym->def_init = sym->def_init && after_then.def[i];
-    //     // sym->maybe_init = sym->maybe_init || after_then.maybe[i];
-    // }
-
-    // init_state_free(&before);
-    // init_state_free(&after_then);
+    sym_table_init_join(&sema->sym_table, &conseq);
 }
 
 static void check_while(sema_t *sema, struct while_stmt_t const *_while)
 {
-    // init_state_t before;
-    // init_state_save(sema, &before);
-
-    // The body may run after itself, so what it assigns may already hold a
-    // value at the start of the next iteration. A silent first pass finds
-    // those variables.
-    // ++sema->silent;
-    // check_expr(sema, _while->cond);
-    // check_block(sema, _while->body);
-    // --sema->silent;
-
-    // State at the head of the loop: only what was initialized before it is
-    // definite, anything the body assigns is possible.
-    // for (size_t i = 0; i < before.len; ++i)
-    //     sema->syms.data[i].def_init = before.def[i];
+    drop(sym_init_snapshot_free) sym_init_snapshot_t initial;
+    sym_table_init_snap(&sema->sym_table, &initial);
 
     check_cond(sema, _while->cond, COND_WHILE);
     check_block(sema, _while->body);
 
-    // The body may not run at all.
-    // for (size_t i = 0; i < before.len; ++i)
-    // {
-    //     // symbol_t *sym = &sema->syms.data[i];
-    //     // sym->def_init = before.def[i];
-    //     // sym->maybe_init = sym->maybe_init || before.maybe[i];
-    // }
-
-    // init_state_free(&before);
+    sym_table_init_join(&sema->sym_table, &initial);
 }
 
 static void check_input(sema_t *sema, struct input_stmt_t const *input)
@@ -939,9 +869,8 @@ static void check_input(sema_t *sema, struct input_stmt_t const *input)
             continue;
         }
 
-        sym_state_t *state =
-            sym_table_get_mut_state(&sema->sym_table, *p_res.root);
-        state->init = p_res.whole ? INIT_FULL : INIT_PARTIAL;
+        sym_table_sym_init(&sema->sym_table, *p_res.root,
+                           p_res.whole ? INIT_FULL : INIT_PARTIAL);
     }
 }
 
@@ -1068,13 +997,8 @@ sym_id_t const *sema_resolve_ident(sema_t *sema, token_t const *ident)
     return sym_id;
 }
 
-sym_id_t const *sema_resolve_lvalue_expr(sema_t *sema, expr_t const *expr);
-
 bool sema_analyze(sema_t *sema, program_node_t const *program)
 {
     sema_scope_enter(program->stmts);
-    // for (size_t i = 0; i < program->stmts.len; ++i)
-    //     check_stmt(sema, &program->stmts.data[i]);
-
     return sema->dctx->count[1] == 0;
 }

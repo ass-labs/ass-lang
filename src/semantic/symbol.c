@@ -20,6 +20,41 @@ void sym_table_free(sym_table_t *table)
     vec_free(sym_state_t)(&table->states);
 }
 
+void sym_init_snapshot_init(sym_init_snapshot_t *snap, size_t n)
+{
+    snap->data = calloc(n > 0 ? n : 1, sizeof(sym_state_init_t));
+    if (snap->data == NULL)
+        panic("failed to allocate symbol initialization state snapshot buffer");
+
+    snap->n = n;
+}
+
+void sym_init_snapshot_free(sym_init_snapshot_t *snap) { free(snap->data); }
+
+void sym_table_init_snap(sym_table_t *table, sym_init_snapshot_t *snap)
+{
+    sym_init_snapshot_init(snap, table->states.len);
+
+    for (size_t i = 0; i < table->states.len; ++i)
+        snap->data[i] = table->states.data[i].init;
+}
+
+void sym_table_init_adapt(sym_table_t *table, sym_init_snapshot_t *snap)
+{
+    for (size_t i = 0; i < snap->n; ++i)
+        table->states.data[i].init = snap->data[i];
+}
+
+void sym_table_init_join(sym_table_t *table, sym_init_snapshot_t *snap)
+{
+    for (size_t i = 0; i < snap->n; ++i)
+    {
+        sym_state_t *state = &table->states.data[i];
+        state->init =
+            snap->data[i] == state->init ? snap->data[i] : INIT_PARTIAL;
+    }
+}
+
 sym_cr_t sym_table_create(sym_table_t *table)
 {
     sym_id_t id = table->symbols.len;
@@ -52,4 +87,10 @@ sym_state_t const *sym_table_get_state(sym_table_t const *table, sym_id_t id)
 sym_state_t *sym_table_get_mut_state(sym_table_t *table, sym_id_t id)
 {
     return vec_get_mut(sym_state_t)(&table->states, id);
+}
+
+bool sym_table_sym_init(sym_table_t *table, sym_id_t id, sym_state_init_t init)
+{
+    sym_state_t *state = sym_table_get_mut_state(table, id);
+    return state != NULL ? (state->init = init, true) : false;
 }

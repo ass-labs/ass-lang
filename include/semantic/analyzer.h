@@ -11,30 +11,6 @@
 #include "semantic/symbol.h"
 #include "semantic/ty.h"
 
-/// A declared variable, alive while its scope is being analyzed.
-typedef struct
-{
-    /// The name token at the declaration.
-    token_t name;
-    ty_t ty;
-    /// Nesting depth of the declaring scope, 0 for the program.
-    uint32_t depth;
-
-    /// Holds a value on every path reaching the current point.
-    bool def_init;
-    /// Holds a value on at least one path reaching the current point.
-    bool maybe_init;
-
-    /// Its value is read somewhere.
-    bool read;
-    /// It is assigned (`=`, `+=`, `read(...)`) after its declaration.
-    bool assigned;
-    /// A use before initialization was reported, so it isn't reported again.
-    bool uninit_reported;
-} symbol_t;
-
-declare_vec(symbol_t);
-
 typedef struct
 {
     ty_ctx_t tctx;
