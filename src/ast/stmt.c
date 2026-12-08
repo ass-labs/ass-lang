@@ -15,6 +15,7 @@ void stmt_free(stmt_t *stmt)
             vec_free(decl_item_t)(&stmt->data.decl.items);
             break;
         case STMT_ASSIGN:
+            expr_free(stmt->data.assign.target);
             expr_free(stmt->data.assign.val);
             break;
         case STMT_IF:
