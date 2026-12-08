@@ -17,169 +17,6 @@
 #include "utils/drop.h"
 #include "utils/guard.h"
 
-// static bool same_name(string_slice_t a, string_slice_t b)
-// {
-//     return a.n == b.n && memcmp(a.data, b.data, a.n) == 0;
-// }
-
-/// Innermost visible variable named `name`, or `NULL`.
-// static symbol_t *lookup(sema_t *sema, string_slice_t name)
-// {
-//     // for (size_t i = sema->syms.len; i-- > 0;)
-//     //     if (same_name(sema->syms.data[i].name.lexeme, name))
-//     //         return &sema->syms.data[i];
-//     return NULL;
-// }
-
-/// Variable named `name` declared in the current scope, or `NULL`.
-// static symbol_t *lookup_current_scope(sema_t *sema, string_slice_t name)
-// {
-//     // for (size_t i = sema->syms.len; i-- > 0;)
-//     // {
-//     //     symbol_t *sym = &sema->syms.data[i];
-//     //     if (sym->depth != sema->depth)
-//     //         break;
-//     //     if (same_name(sym->name.lexeme, name))
-//     //         return sym;
-//     // }
-//     return NULL;
-// }
-
-// static void warn_if_unused(sema_t *sema, symbol_t const *sym)
-// {
-//     (void)sema;
-//     // `_x` marks a variable as intentionally unused.
-//     if (sym->read ||
-//         (sym->name.lexeme.n > 0 && sym->name.lexeme.data[0] == '_'))
-//         return;
-
-//     // TODO
-//     // if (sym->assigned)
-//     //     report(sema, DIAG_WARNING, &sym->name,
-//     //            "variable `" slice_fmt
-//     //            "` is assigned but its value is never read",
-//     //            use(sym->name.lexeme));
-//     // else
-//     //     report(sema, DIAG_WARNING, &sym->name,
-//     //            "unused variable `" slice_fmt "`", use(sym->name.lexeme));
-// }
-
-// static void scope_enter(sema_t *sema)
-// {
-//     // ++sema->depth ;
-// }
-
-/// Drops the variables of the current scope, warning about the unused ones.
-// static void scope_exit(sema_t *sema)
-// {
-//     // while (sema->syms.len > 0 &&
-//     //        sema->syms.data[sema->syms.len - 1].depth == sema->depth)
-//     // {
-//     //     warn_if_unused(sema, &sema->syms.data[sema->syms.len - 1]);
-//     //     --sema->syms.len;
-//     // }
-
-//     // if (sema->depth > 0)
-//     //     --sema->depth;
-// }
-
-// ---------------------------------------------------------------------------
-// Initialization state, saved and merged around branches and loops
-// ---------------------------------------------------------------------------
-
-typedef struct
-{
-    /// One entry per variable alive when the state was saved.
-    bool *def, *maybe;
-    size_t len;
-} init_state_t;
-
-// static void init_state_save(sema_t const *sema, init_state_t *state)
-// {
-//     // state->len = sema->syms.len;
-//     // state->def = malloc(state->len * sizeof(bool) + 1);
-//     // state->maybe = malloc(state->len * sizeof(bool) + 1);
-//     // if (state->def == NULL || state->maybe == NULL)
-//     //     panic("failed to allocate initialization state");
-
-//     // for (size_t i = 0; i < state->len; ++i)
-//     // {
-//     //     state->def[i] = sema->syms.data[i].def_init;
-//     //     state->maybe[i] = sema->syms.data[i].maybe_init;
-//     // }
-// }
-
-// static void init_state_restore(sema_t *sema, init_state_t const *state)
-// {
-//     // for (size_t i = 0; i < state->len; ++i)
-//     // {
-//     //     sema->syms.data[i].def_init = state->def[i];
-//     //     sema->syms.data[i].maybe_init = state->maybe[i];
-//     // }
-// }
-
-// static void init_state_free(init_state_t *state)
-// {
-//     free(state->def);
-//     free(state->maybe);
-// }
-
-/// Checks that `sym` holds a value before it is read at `at`.
-// static void check_initialized(sema_t *sema, symbol_t *sym, token_t const *at)
-// {
-//     (void)sema, (void)at;
-//     if (sym->def_init || sym->uninit_reported)
-//         return;
-
-//     // TODO
-//     // diag_t *diag;
-//     // if (sym->maybe_init)
-//     //     diag = report(sema, DIAG_WARNING, at,
-//     //                   "`" slice_fmt "` may be used before being
-//     initialized "
-//     //                   "(it is not assigned on every path reaching here)",
-//     //                   use(at->lexeme));
-//     // else
-//     //     diag = report(sema, DIAG_ERROR, at,
-//     //                   "`" slice_fmt "` is used before being initialized",
-//     //                   use(at->lexeme));
-
-//     // note_decl(diag, sym, "`" slice_fmt "` is declared here without a
-//     value");
-
-//     // // Report each variable once, but only once it was actually reported
-//     // // (not during the silent pass over a loop body).
-//     // if (diag != NULL)
-//     //     sym->uninit_reported = true;
-// }
-
-// static bool is_arith_op(token_kind_t op)
-// {
-//     switch (op)
-//     {
-//         case TOK_PLUS:
-//         case TOK_MINUS:
-//         case TOK_STAR:
-//         case TOK_SLASH:
-//         case TOK_SLASH_SLASH:
-//         case TOK_PERCENT:
-//         case TOK_CARET:
-//             return true;
-//         default:
-//             return false;
-//     }
-// }
-
-// /// Type of `lhs <op> rhs` for an arithmetic operator on numeric operands.
-// /// `/` is true division, so it always gives a `dnum`; `//` is floor
-// division.
-// // static ty_t arith_result(token_kind_t op, ty_t lhs, ty_t rhs)
-// // {
-// //     if (op == TOK_SLASH)
-// //         return TY_DNUM;
-// //     return lhs == TY_DNUM || rhs == TY_DNUM ? TY_DNUM : TY_WNUM;
-// // }
-
 typedef struct
 {
     ty_id_t ty_id; // Type of the provided expression
@@ -517,73 +354,6 @@ static void check_cond(sema_t *sema, expr_t const *cond, cond_kind_t kind)
     }
 }
 
-// // /// Whether `expr` divides with `/` anywhere, which makes it a `dnum`.
-// // static bool has_true_division(expr_t const *expr)
-// // {
-// //     switch (expr->kind)
-// //     {
-// //         case EXPR_UNARY:
-// //             return has_true_division(expr->data.unary.operand);
-// //         case EXPR_BINARY:
-// //             return expr->data.binary.op.kind == TOK_SLASH ||
-// //                    has_true_division(expr->data.binary.lhs) ||
-// //                    has_true_division(expr->data.binary.rhs);
-// //         default:
-// //             return false;
-// //     }
-// // }
-
-// // /// Reports storing a `src` value in `name`, a variable of type `dst`,
-// if the
-// // /// types don't match. `at` is where the error is reported, and `hint`
-// (or
-// // /// `NULL`) is appended to a `dnum` to `wnum` error.
-// // static void check_store(sema_t *sema, token_t const *at,
-// string_slice_t name,
-// //                         ty_t dst, ty_t src, char const *hint)
-// // {
-// //     (void)sema, (void)at, (void)name, (void)hint;
-// //     if (src == TY_ERROR || sem_ty_assignable(dst, src))
-// //         return;
-
-// //     // TODO
-// //     // if (src == TY_STR)
-// //     //     report(sema, DIAG_ERROR, at,
-// //     //            "a string literal cannot be stored in `" slice_fmt
-// //     //            "`, strings can only be written",
-// //     //            use(name));
-// //     // else if (dst == TY_WNUM && src == TY_DNUM)
-// //     //     report(sema, DIAG_ERROR, at,
-// //     //            "a `dnum` value cannot be stored in `" slice_fmt
-// //     //            "` of type `wnum`, its fractional part would be
-// lost%s",
-// //     //            use(name), hint != NULL ? hint : "");
-// //     // else
-// //     //     report(sema, DIAG_ERROR, at,
-// //     //            "mismatched types: `" slice_fmt "` is a `%s`, but
-// the value
-// //     "
-// //     //            "is a `%s`",
-// //     //            use(name), sem_ty_name(dst), sem_ty_name(src));
-// // }
-
-// // static char const *division_hint(expr_t const *val)
-// // {
-// //     return has_true_division(val) ? " (`/` always gives a `dnum`, use
-// `//`
-// "
-// //                                     "for whole-number division)"
-// //                                   : NULL;
-// // }
-
-// // //
-// //
-// ---------------------------------------------------------------------------
-// // // Statements
-// // //
-// //
-// ---------------------------------------------------------------------------
-
 static void check_stmt(sema_t *sema, stmt_t const *stmt);
 
 static void check_block(sema_t *sema, block_t const *block)
@@ -682,6 +452,29 @@ static void check_decl(sema_t *sema, struct decl_stmt_t const *decl)
             expr_analysis_res_t val_res =
                 check_expr(sema, item->val,
                            &(ty_inst_t){.id = ty_id, .span = decl->ty.span});
+
+            // //     // TODO
+            // //     // if (src == TY_STR)
+            // //     //     report(sema, DIAG_ERROR, at,
+            // //     //            "a string literal cannot be stored in `"
+            // slice_fmt
+            // //     //            "`, strings can only be written",
+            // //     //            use(name));
+            // //     // else if (dst == TY_WNUM && src == TY_DNUM)
+            // //     //     report(sema, DIAG_ERROR, at,
+            // //     //            "a `dnum` value cannot be stored in `"
+            // slice_fmt
+            // //     //            "` of type `wnum`, its fractional part would
+            // be lost%s",
+            // //     //            use(name), hint != NULL ? hint : "");
+            // //     // else
+            // //     //     report(sema, DIAG_ERROR, at,
+            // //     //            "mismatched types: `" slice_fmt "` is a
+            // `%s`, but the value
+            // //     "
+            // //     //            "is a `%s`",
+            // //     //            use(name), sem_ty_name(dst),
+            // sem_ty_name(src));
         }
 
         sym_cr_t res = sym_table_create(&sema->sym_table);
