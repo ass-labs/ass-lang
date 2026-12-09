@@ -39,7 +39,7 @@ ifeq ($(PLATFORM),win)
     LDLIBS += -lshlwapi
 endif
 
-OUT_FILE  := ass
+OUT_FILE  := lang
 SRC_DIR   := src
 BUILD_DIR := build/$(PLATFORM)
 OBJ_DIR   := obj/$(PLATFORM)
@@ -55,6 +55,10 @@ endif
 DEP_DIRS := $(patsubst %/Makefile,%,$(wildcard $(DEPS_DIR)/*/Makefile))
 DEP_LIBS := $(foreach d,$(DEP_DIRS),$(d)/build/$(PLATFORM)/lib.a)
 DEP_INC  := $(foreach d,$(DEP_DIRS),-I$(d)/include)
+DEP_CLEAN := $(addprefix clean-,$(DEP_DIRS))
+
+# Passed to EVERY dep's Makefile. DEPS_ROOT is what makes them use our shared copies.
+DEP_MAKE_FLAGS := PLATFORM=$(PLATFORM) CC="$(CC)" DEPS_ROOT=$(abspath $(DEPS_DIR))
 
 CCFLAGS := -g -O2 -Wall -Wextra -Werror -std=gnu11 -Iinclude $(DEP_INC) -MMD -MP
 
@@ -65,7 +69,7 @@ OBJECTS := $(SOURCES:$(SRC_DIR)/%.c=$(OBJ_DIR)/%.o)
 DEPS    := $(OBJECTS:.o=.d)
 TARGET  := $(BUILD_DIR)/$(OUT_FILE)$(EXE)
 
-.PHONY: all run qr tests clean vars FORCE
+.PHONY: all run qr clean clean-deps vars FORCE $(DEP_CLEAN)
 
 all: $(TARGET)
 
@@ -75,11 +79,12 @@ $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c
 
 # Build each dep with its own Makefile
 $(DEP_LIBS): FORCE
-	$(MAKE) -C $(@:%/build/$(PLATFORM)/lib.a=%) lib PLATFORM=$(PLATFORM) CC="$(CC)"
+	$(MAKE) -C $(@:%/build/$(PLATFORM)/lib.a=%) lib $(DEP_MAKE_FLAGS)
 
+# Your objects first, then the libs (group = order-independent on Linux/MinGW)
 $(TARGET): $(OBJECTS) $(DEP_LIBS)
 	@$(call MKDIR,$(dir $@))
-	$(CC) $(OBJECTS) $(DEP_LIBS) $(LDFLAGS) $(LDLIBS) -o $@
+	$(CC) $(OBJECTS) -Wl,--start-group $(DEP_LIBS) -Wl,--end-group $(LDFLAGS) $(LDLIBS) -o $@
 
 run: $(TARGET)
 	$(call RUN,$(TARGET)) $(ARGS)
@@ -87,18 +92,19 @@ run: $(TARGET)
 qr: $(TARGET)
 	$(call RUN,$(TARGET)) run tests/src/sample.ass
 
-tests: $(TARGET)
-	$(MAKE) run ARGS="tests"
-
 vars:
 	@echo Platform: $(PLATFORM), host: $(HOST)
 	@echo $(DEP_INC)
 	@echo $(DEP_LIBS)
 
-clean:
+clean: clean-deps
 	-$(call RMDIR,build)
 	-$(call RMDIR,obj)
-	$(foreach d,$(DEP_DIRS),$(MAKE) -C $(d) clean &&) cd .
+
+clean-deps: $(DEP_CLEAN)
+
+$(DEP_CLEAN): clean-%:
+	$(MAKE) -C $* clean $(DEP_MAKE_FLAGS)
 
 FORCE:
 
