@@ -90,6 +90,19 @@ eq_decl(ty_t)
     return false;
 }
 
+void bin_op_tys_new(bin_op_tys_t *op, ty_id_t result)
+{
+    op->result = result;
+    vec_new(ty_id_t)(&op->left, NULL, 2);
+    vec_new(ty_id_t)(&op->right, NULL, 2);
+}
+
+void bin_op_tys_free(bin_op_tys_t *op)
+{
+    vec_free(ty_id_t)(&op->left);
+    vec_free(ty_id_t)(&op->right);
+}
+
 void un_op_tys_new(un_op_tys_t *op, ty_id_t result)
 {
     op->result = result;
@@ -132,84 +145,39 @@ void ty_ctx_init_builtin(ty_ctx_t *tctx)
     tctx->builtin_tys._str = ty_ctx_make_str_ty(tctx);
 }
 
-static bool bool_ty_checker(ty_ctx_t *tctx, ty_id_t ty_id)
-{
-    ty_t const *ty = ty_ctx_get(tctx, ty_id);
-    return ty != NULL && ty->kind == TY_BOOL;
-}
-
-static bool char_ty_checker(ty_ctx_t *tctx, ty_id_t ty_id)
-{
-    ty_t const *ty = ty_ctx_get(tctx, ty_id);
-    return ty != NULL && ty->kind == TY_CHAR;
-}
-
-static bool str_ty_checker(ty_ctx_t *tctx, ty_id_t ty_id)
-{
-    ty_t const *ty = ty_ctx_get(tctx, ty_id);
-    return ty != NULL && ty->kind == TY_STR;
-}
-
-static bool wnum_ty_checker(ty_ctx_t *tctx, ty_id_t ty_id)
-{
-    ty_t const *ty = ty_ctx_get(tctx, ty_id);
-    return ty != NULL && ty->kind == TY_WNUM;
-}
-
-static bool wnum_dnum_ty_checker(ty_ctx_t *tctx, ty_id_t ty_id)
-{
-    ty_t const *ty = ty_ctx_get(tctx, ty_id);
-    if (ty == NULL)
-        return false;
-
-    switch (ty->kind)
-    {
-        case TY_WNUM:
-        case TY_DNUM:
-            return true;
-
-        default:
-            return false;
-    }
-}
-
-static bool wnum_dnum_char_ty_checker(ty_ctx_t *tctx, ty_id_t ty_id)
-{
-    return wnum_dnum_ty_checker(tctx, ty_id) || char_ty_checker(tctx, ty_id);
-}
-
-static bool wnum_dnum_bool_char_ty_checker(ty_ctx_t *tctx, ty_id_t ty_id)
-{
-    return wnum_dnum_char_ty_checker(tctx, ty_id) ||
-           bool_ty_checker(tctx, ty_id);
-}
-
-[[maybe_unused]]
-static bool wnum_dnum_bool_char_str_ty_checker(ty_ctx_t *tctx, ty_id_t ty_id)
-{
-    return wnum_dnum_bool_char_ty_checker(tctx, ty_id) ||
-           str_ty_checker(tctx, ty_id);
-}
-
 void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
 {
-#define bin_op_def(left_tys, result_var, checker)                              \
-    for (size_t i = 0; i < (sizeof(left_tys) / sizeof(left_tys[0])); ++i)      \
+#define arr_len(a) (sizeof(a) / sizeof((a)[0]))
+
+#define bin_op_def(res, left_tys, right_tys)                                   \
     {                                                                          \
-        ty_id_t result_ty = result_var[i], left_ty = left_tys[i];              \
-        *vec_expand(bin_op_tys_t)(bin_ops) = (bin_op_tys_t){                   \
-            .result = result_ty, .left = left_ty, .right = checker};           \
+        bin_op_tys_t *_bod_op = vec_expand(bin_op_tys_t)(bin_ops);             \
+        bin_op_tys_new(_bod_op, (res));                                        \
+                                                                               \
+        for (size_t _bod_l = 0; _bod_l < arr_len(left_tys); ++_bod_l)          \
+            *vec_expand(ty_id_t)(&_bod_op->left) = (left_tys)[_bod_l];         \
+        for (size_t _bod_r = 0; _bod_r < arr_len(right_tys); ++_bod_r)         \
+            *vec_expand(ty_id_t)(&_bod_op->right) = (right_tys)[_bod_r];       \
+    }
+
+#define indiv_bin_op_def(result_tys, left_tys, right_tys)                      \
+    {                                                                          \
+        for (size_t _ibod_i = 0; _ibod_i < arr_len(result_tys); ++_ibod_i)     \
+            bin_op_def((result_tys)[_ibod_i],                                  \
+                       ((ty_id_t[]){(left_tys)[_ibod_i]}), right_tys);         \
     }
 
     [[maybe_unused]]
-    ty_id_t wnum_dnum_char_left_tys[] = {tctx->builtin_tys._wnum,
+    ty_id_t wnum_dnum_tys[] = {tctx->builtin_tys._wnum,
+                               tctx->builtin_tys._dnum},
+            wnum_dnum_char_tys[] = {tctx->builtin_tys._wnum,
+                                    tctx->builtin_tys._dnum,
+                                    tctx->builtin_tys._char},
+            wnum_dnum_bool_char_tys[] = {tctx->builtin_tys._wnum,
                                          tctx->builtin_tys._dnum,
+                                         tctx->builtin_tys._bool,
                                          tctx->builtin_tys._char},
-            wnum_dnum_bool_char_left_tys[] = {tctx->builtin_tys._wnum,
-                                              tctx->builtin_tys._dnum,
-                                              tctx->builtin_tys._bool,
-                                              tctx->builtin_tys._char},
-            wnum_dnum_bool_char_str_left_tys[] = {
+            wnum_dnum_bool_char_str_tys[] = {
                 tctx->builtin_tys._wnum, tctx->builtin_tys._dnum,
                 tctx->builtin_tys._bool, tctx->builtin_tys._char,
                 tctx->builtin_tys._str};
@@ -220,8 +188,8 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
             &tctx->bin_ops, TOK_PLUS, (vec(bin_op_tys_t)){0});
         vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
 
-        bin_op_def(wnum_dnum_char_left_tys, wnum_dnum_char_left_tys,
-                   wnum_dnum_char_ty_checker)
+        indiv_bin_op_def(wnum_dnum_char_tys, wnum_dnum_char_tys,
+                         wnum_dnum_char_tys)
     }
 
     { // -
@@ -229,8 +197,8 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
             &tctx->bin_ops, TOK_MINUS, (vec(bin_op_tys_t)){0});
         vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
 
-        bin_op_def(wnum_dnum_char_left_tys, wnum_dnum_char_left_tys,
-                   wnum_dnum_char_ty_checker)
+        indiv_bin_op_def(wnum_dnum_char_tys, wnum_dnum_char_tys,
+                         wnum_dnum_char_tys)
     }
 
     { // *
@@ -238,8 +206,8 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
             &tctx->bin_ops, TOK_STAR, (vec(bin_op_tys_t)){0});
         vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
 
-        bin_op_def(wnum_dnum_char_left_tys, wnum_dnum_char_left_tys,
-                   wnum_dnum_char_ty_checker)
+        indiv_bin_op_def(wnum_dnum_char_tys, wnum_dnum_char_tys,
+                         wnum_dnum_char_tys)
     }
 
     { // / - always results in a `dnum`
@@ -250,8 +218,7 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
         ty_id_t result_tys[] = {tctx->builtin_tys._dnum,
                                 tctx->builtin_tys._dnum,
                                 tctx->builtin_tys._dnum};
-        bin_op_def(wnum_dnum_char_left_tys, result_tys,
-                   wnum_dnum_char_ty_checker)
+        indiv_bin_op_def(result_tys, wnum_dnum_char_tys, wnum_dnum_char_tys)
     }
 
     { // // - always results in a `wnum`
@@ -259,11 +226,10 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
             &tctx->bin_ops, TOK_SLASH_SLASH, (vec(bin_op_tys_t)){0});
         vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
 
-        ty_id_t result_tys[] = {tctx->builtin_tys._wnum,
-                                tctx->builtin_tys._wnum,
-                                tctx->builtin_tys._wnum};
-        bin_op_def(wnum_dnum_char_left_tys, result_tys,
-                   wnum_dnum_char_ty_checker)
+        ty_id_t result_tys[] = {tctx->builtin_tys._dnum,
+                                tctx->builtin_tys._dnum,
+                                tctx->builtin_tys._dnum};
+        indiv_bin_op_def(result_tys, wnum_dnum_char_tys, wnum_dnum_char_tys)
     }
 
     { // %
@@ -271,10 +237,8 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
             &tctx->bin_ops, TOK_SLASH_SLASH, (vec(bin_op_tys_t)){0});
         vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
 
-        ty_id_t left_result_tys[] = {tctx->builtin_tys._wnum,
-                                     tctx->builtin_tys._dnum,
-                                     tctx->builtin_tys._char};
-        bin_op_def(left_result_tys, left_result_tys, wnum_dnum_char_ty_checker)
+        indiv_bin_op_def(wnum_dnum_char_tys, wnum_dnum_char_tys,
+                         wnum_dnum_char_tys)
     }
 
     { // ^
@@ -282,9 +246,7 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
             &tctx->bin_ops, TOK_PERCENT, (vec(bin_op_tys_t)){0});
         vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
 
-        ty_id_t left_result_tys[] = {tctx->builtin_tys._wnum,
-                                     tctx->builtin_tys._dnum};
-        bin_op_def(left_result_tys, left_result_tys, wnum_ty_checker)
+        indiv_bin_op_def(wnum_dnum_tys, wnum_dnum_tys, wnum_dnum_tys)
     }
 
     // Relational
@@ -297,12 +259,11 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
                     &tctx->bin_ops, ops[i], (vec(bin_op_tys_t)){0});
             vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
 
-            ty_id_t result_tys[] = {
-                tctx->builtin_tys._bool, tctx->builtin_tys._bool,
-                tctx->builtin_tys._bool, tctx->builtin_tys._bool};
+            ty_id_t result_tys[] = {tctx->builtin_tys._bool,
+                                    tctx->builtin_tys._bool,
+                                    tctx->builtin_tys._bool};
 
-            bin_op_def(wnum_dnum_char_left_tys, result_tys,
-                       wnum_dnum_bool_char_ty_checker)
+            indiv_bin_op_def(result_tys, wnum_dnum_char_tys, wnum_dnum_char_tys)
         }
     }
 
@@ -319,13 +280,8 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
                 tctx->builtin_tys._bool, tctx->builtin_tys._bool,
                 tctx->builtin_tys._bool, tctx->builtin_tys._bool};
 
-            bin_op_def(wnum_dnum_bool_char_left_tys, result_tys,
-                       wnum_dnum_bool_char_ty_checker);
-
-            *vec_expand(bin_op_tys_t)(bin_ops) =
-                (bin_op_tys_t){.result = tctx->builtin_tys._bool,
-                               .left = tctx->builtin_tys._str,
-                               .right = str_ty_checker};
+            indiv_bin_op_def(result_tys, wnum_dnum_bool_char_tys,
+                             wnum_dnum_bool_char_tys)
         }
     }
 
@@ -339,9 +295,9 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
                     &tctx->bin_ops, ops[i], (vec(bin_op_tys_t)){0});
             vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
 
-            ty_id_t left_result_tys[] = {tctx->builtin_tys._bool};
-
-            bin_op_def(left_result_tys, left_result_tys, bool_ty_checker)
+            indiv_bin_op_def((ty_id_t[]){tctx->builtin_tys._bool},
+                             (ty_id_t[]){tctx->builtin_tys._bool},
+                             (ty_id_t[]){tctx->builtin_tys._bool})
         }
     }
 
@@ -406,11 +362,12 @@ bool ty_ctx_find_candidate_bin_op(ty_ctx_t *tctx, bin_op_t *candidate,
         return false;
 
     vec_for_each(bin_op_tys_t, op, (*ops), {
-        if (op->left != left || !op->right(tctx, right))
+        if (!ty_ctx_multi_match_ty(tctx, &op->left, left) ||
+            !ty_ctx_multi_match_ty(tctx, &op->right, right))
             continue;
 
         candidate->result = op->result;
-        candidate->left = op->left;
+        candidate->left = left;
         candidate->right = right;
 
         return true;

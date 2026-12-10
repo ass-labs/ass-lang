@@ -71,9 +71,12 @@ typedef struct ty_ctx_t ty_ctx_t;
 
 typedef struct
 {
-    bool (*right)(ty_ctx_t *tctx, ty_id_t ty);
-    ty_id_t result, left;
+    vec(ty_id_t) left, right;
+    ty_id_t result;
 } bin_op_tys_t;
+
+void bin_op_tys_new(bin_op_tys_t *op, ty_id_t result);
+void bin_op_tys_free(bin_op_tys_t *op);
 
 declare_vec(bin_op_tys_t);
 declare_hm(token_kind_t, vec(bin_op_tys_t));
