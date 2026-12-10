@@ -3,8 +3,9 @@
 #include <string.h>
 
 #include "collection/hash_map.h"
-#include "string/string.h"
+#include "collection/vec.h"
 #include "semantic/ty.h"
+#include "string/string.h"
 #include "utils/drop.h"
 #include "utils/guard.h"
 
@@ -15,6 +16,9 @@ define_hm(ty_t, ty_id_t);
 
 define_vec(bin_op_tys_t);
 define_hm(token_kind_t, vec(bin_op_tys_t));
+
+define_vec(un_op_tys_t);
+define_hm(token_kind_t, vec(un_op_tys_t));
 
 hasher_decl(ty_kind_t)
 {
@@ -86,21 +90,34 @@ eq_decl(ty_t)
     return false;
 }
 
+void un_op_tys_new(un_op_tys_t *op, ty_id_t result)
+{
+    op->result = result;
+    vec_new(ty_id_t)(&op->tys, NULL, 4);
+}
+
+void un_op_tys_free(un_op_tys_t *op) { vec_free(ty_id_t)(&op->tys); }
+
 void ty_ctx_new(ty_ctx_t *tctx)
 {
     hm_new(token_kind_t,
            vec(bin_op_tys_t))(&tctx->bin_ops, hasher(token_kind_t),
                               eq(token_kind_t), NULL, vec_free(bin_op_tys_t));
+    hm_new(token_kind_t, vec(un_op_tys_t))(&tctx->un_ops, hasher(token_kind_t),
+                                           eq(token_kind_t), NULL,
+                                           vec_free(un_op_tys_t));
     hm_new(ty_t, ty_id_t)(&tctx->l_tbl, hasher(ty_t), eq(ty_t), NULL, NULL);
     vec_new(ty_t)(&tctx->tys, NULL, 8);
 
     ty_ctx_init_builtin(tctx);
     ty_ctx_init_bin_ops(tctx);
+    ty_ctx_init_un_ops(tctx);
 }
 
 void ty_ctx_free(ty_ctx_t *tctx)
 {
     hm_free(token_kind_t, vec(bin_op_tys_t))(&tctx->bin_ops);
+    hm_free(token_kind_t, vec(un_op_tys_t))(&tctx->un_ops);
     hm_free(ty_t, ty_id_t)(&tctx->l_tbl);
     vec_free(ty_t)(&tctx->tys);
 }
@@ -125,6 +142,12 @@ static bool char_ty_checker(ty_ctx_t *tctx, ty_id_t ty_id)
 {
     ty_t const *ty = ty_ctx_get(tctx, ty_id);
     return ty != NULL && ty->kind == TY_CHAR;
+}
+
+static bool str_ty_checker(ty_ctx_t *tctx, ty_id_t ty_id)
+{
+    ty_t const *ty = ty_ctx_get(tctx, ty_id);
+    return ty != NULL && ty->kind == TY_STR;
 }
 
 static bool wnum_ty_checker(ty_ctx_t *tctx, ty_id_t ty_id)
@@ -161,6 +184,13 @@ static bool wnum_dnum_bool_char_ty_checker(ty_ctx_t *tctx, ty_id_t ty_id)
            bool_ty_checker(tctx, ty_id);
 }
 
+[[maybe_unused]]
+static bool wnum_dnum_bool_char_str_ty_checker(ty_ctx_t *tctx, ty_id_t ty_id)
+{
+    return wnum_dnum_bool_char_ty_checker(tctx, ty_id) ||
+           str_ty_checker(tctx, ty_id);
+}
+
 void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
 {
 #define bin_op_def(left_tys, result_var, checker)                              \
@@ -171,9 +201,18 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
             .result = result_ty, .left = left_ty, .right = checker};           \
     }
 
+    [[maybe_unused]]
     ty_id_t wnum_dnum_char_left_tys[] = {tctx->builtin_tys._wnum,
                                          tctx->builtin_tys._dnum,
-                                         tctx->builtin_tys._char};
+                                         tctx->builtin_tys._char},
+            wnum_dnum_bool_char_left_tys[] = {tctx->builtin_tys._wnum,
+                                              tctx->builtin_tys._dnum,
+                                              tctx->builtin_tys._bool,
+                                              tctx->builtin_tys._char},
+            wnum_dnum_bool_char_str_left_tys[] = {
+                tctx->builtin_tys._wnum, tctx->builtin_tys._dnum,
+                tctx->builtin_tys._bool, tctx->builtin_tys._char,
+                tctx->builtin_tys._str};
 
     // Arithmetic
     { // +
@@ -268,7 +307,6 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
     }
 
     { // == | !=
-        // TODO: myabe add string
         token_kind_t ops[] = {TOK_EQ_EQ, TOK_BANG_EQ};
         for (size_t i = 0; i < (sizeof(ops) / sizeof(ops[0])); ++i)
         {
@@ -281,14 +319,18 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
                 tctx->builtin_tys._bool, tctx->builtin_tys._bool,
                 tctx->builtin_tys._bool, tctx->builtin_tys._bool};
 
-            bin_op_def(wnum_dnum_char_left_tys, result_tys,
-                       wnum_dnum_bool_char_ty_checker)
+            bin_op_def(wnum_dnum_bool_char_left_tys, result_tys,
+                       wnum_dnum_bool_char_ty_checker);
+
+            *vec_expand(bin_op_tys_t)(bin_ops) =
+                (bin_op_tys_t){.result = tctx->builtin_tys._bool,
+                               .left = tctx->builtin_tys._str,
+                               .right = str_ty_checker};
         }
     }
 
     // Logical
     { // AND | OR
-        // TODO: maybe add string
         token_kind_t ops[] = {TOK_KW_AND, TOK_KW_OR};
         for (size_t i = 0; i < (sizeof(ops) / sizeof(ops[0])); ++i)
         {
@@ -306,6 +348,53 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
 #undef bin_op_def
 }
 
+void ty_ctx_init_un_ops(ty_ctx_t *tctx)
+{
+#define un_op_def(res, e_tys)                                                  \
+    {                                                                          \
+        un_op_tys_t *op = vec_expand(un_op_tys_t)(un_ops);                     \
+        un_op_tys_new(op, (res));                                              \
+                                                                               \
+        for (size_t i = 0; i < (sizeof(e_tys) / sizeof((e_tys)[0])); ++i)      \
+            *vec_expand(ty_id_t)(&op->tys) = (e_tys)[i];                       \
+    }
+
+    { // +
+        vec(un_op_tys_t) *un_ops = hm_insert(token_kind_t, vec(un_op_tys_t))(
+            &tctx->un_ops, TOK_PLUS, (vec(un_op_tys_t)){0});
+        vec_new(un_op_tys_t)(un_ops, un_op_tys_free, 4);
+
+        ty_id_t w_tys[] = {tctx->builtin_tys._wnum, tctx->builtin_tys._char,
+                           tctx->builtin_tys._bool};
+        un_op_def(tctx->builtin_tys._wnum, w_tys);
+
+        ty_id_t d_tys[] = {tctx->builtin_tys._dnum};
+        un_op_def(tctx->builtin_tys._dnum, d_tys);
+    }
+
+    { // -
+        vec(un_op_tys_t) *un_ops = hm_insert(token_kind_t, vec(un_op_tys_t))(
+            &tctx->un_ops, TOK_MINUS, (vec(un_op_tys_t)){0});
+        vec_new(un_op_tys_t)(un_ops, un_op_tys_free, 4);
+
+        ty_id_t w_tys[] = {tctx->builtin_tys._wnum, tctx->builtin_tys._char,
+                           tctx->builtin_tys._bool};
+        un_op_def(tctx->builtin_tys._wnum, w_tys);
+
+        ty_id_t d_tys[] = {tctx->builtin_tys._dnum};
+        un_op_def(tctx->builtin_tys._dnum, d_tys);
+    }
+
+    { // -
+        vec(un_op_tys_t) *un_ops = hm_insert(token_kind_t, vec(un_op_tys_t))(
+            &tctx->un_ops, TOK_KW_NOT, (vec(un_op_tys_t)){0});
+        vec_new(un_op_tys_t)(un_ops, un_op_tys_free, 4);
+
+        ty_id_t b_tys[] = {tctx->builtin_tys._bool};
+        un_op_def(tctx->builtin_tys._bool, b_tys);
+    }
+}
+
 bool ty_ctx_find_candidate_bin_op(ty_ctx_t *tctx, bin_op_t *candidate,
                                   token_kind_t op, ty_id_t left, ty_id_t right)
 {
@@ -321,6 +410,27 @@ bool ty_ctx_find_candidate_bin_op(ty_ctx_t *tctx, bin_op_t *candidate,
         candidate->result = op->result;
         candidate->left = op->left;
         candidate->right = right;
+
+        return true;
+    });
+
+    return false;
+}
+
+bool ty_ctx_find_candidate_un_op(ty_ctx_t *tctx, un_op_t *candidate,
+                                 token_kind_t op, ty_id_t ty)
+{
+    vec(un_op_tys_t) const *ops =
+        hm_get(token_kind_t, vec(un_op_tys_t))(&tctx->un_ops, &op);
+    if (ops == NULL)
+        return false;
+
+    vec_for_each(un_op_tys_t, op, (*ops), {
+        if (!ty_ctx_multi_match_ty(tctx, &op->tys, ty))
+            continue;
+
+        candidate->result = op->result;
+        candidate->ty = ty;
 
         return true;
     });
@@ -406,32 +516,40 @@ bool ty_ctx_as_array_ty(ty_ctx_t *tctx, ty_id_t ty_id, struct ty_array_t *data)
     return true;
 }
 
-void ty_ctx_ty_fmt(ty_ctx_t *tctx, string_t *out, ty_id_t ty_id)
+void ty_ctx_ty_fmt_append(ty_ctx_t *tctx, string_t *out, ty_id_t ty_id)
 {
     ty_t const *ty = ty_ctx_get(tctx, ty_id);
     switch (ty->kind)
     {
         case TY_ERROR:
-            return string_from(out, "<!!!>");
+            string_appendf(out, "<!!!>");
+            return;
 
         case TY_WNUM:
-            return string_from(out, "wnum");
+            string_appendf(out, "wnum");
+            return;
         case TY_DNUM:
-            return string_from(out, "dnum");
+            string_appendf(out, "dnum");
+            return;
         case TY_BOOL:
-            return string_from(out, "bool");
+            string_appendf(out, "bool");
+            return;
         case TY_CHAR:
-            return string_from(out, "char");
+            string_appendf(out, "char");
+            return;
         case TY_STR:
-            return string_from(out, "str");
+            string_appendf(out, "str");
+            return;
 
         case TY_ARRAY:
         {
             drop(string_free) string_t inner;
-            ty_ctx_ty_fmt(tctx, &inner, ty->data.array.ty);
+            string_init_wcap(&inner, 8);
+            ty_ctx_ty_fmt_append(tctx, &inner, ty->data.array.ty);
+
             ty->data.array.n == SIZE_MAX
-                ? string_format(out, "%s[]", inner.data)
-                : string_format(out, "%s[%zu]", inner.data, ty->data.array.n);
+                ? string_appendf(out, "%s[]", inner.data)
+                : string_appendf(out, "%s[%zu]", inner.data, ty->data.array.n);
 
             return;
         }
@@ -439,6 +557,43 @@ void ty_ctx_ty_fmt(ty_ctx_t *tctx, string_t *out, ty_id_t ty_id)
         default:
             todo()
     }
+}
+
+void ty_ctx_ty_fmt(ty_ctx_t *tctx, string_t *out, ty_id_t ty_id)
+{
+    string_init_wcap(out, 8);
+    ty_ctx_ty_fmt_append(tctx, out, ty_id);
+}
+
+char const *ty_ctx_ty_article(ty_ctx_t *tctx, ty_id_t ty_id)
+{
+    ty_t const *ty = ty_ctx_get(tctx, ty_id);
+    switch (ty->kind)
+    {
+        case TY_ERROR:
+            return "an";
+
+        case TY_WNUM:
+        case TY_DNUM:
+        case TY_BOOL:
+        case TY_CHAR:
+        case TY_STR:
+            return "a";
+
+        case TY_ARRAY:
+            return ty_ctx_ty_article(tctx, ty->data.array.ty);
+
+        default:
+            todo()
+    }
+}
+
+bool ty_ctx_multi_match_ty(ty_ctx_t *tctx, vec(ty_id_t) const *basis, ty_id_t b)
+{
+    bool matched = false;
+    vec_for_each(ty_id_t, ty, (*basis),
+                 { matched = matched || ty_ctx_match_ty(tctx, *ty, b); });
+    return matched;
 }
 
 bool ty_ctx_match_ty(ty_ctx_t *tctx, ty_id_t a, ty_id_t b)

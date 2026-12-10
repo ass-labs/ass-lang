@@ -39,7 +39,7 @@ ifeq ($(PLATFORM),win)
     LDLIBS += -lshlwapi
 endif
 
-OUT_FILE  := lang
+OUT_FILE  := ass
 SRC_DIR   := src
 BUILD_DIR := build/$(PLATFORM)
 OBJ_DIR   := obj/$(PLATFORM)

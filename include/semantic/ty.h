@@ -65,7 +65,6 @@ typedef struct
 } ty_inst_t;
 
 declare_vec(ty_inst_t);
-
 declare_hm(ty_t, ty_id_t);
 
 typedef struct ty_ctx_t ty_ctx_t;
@@ -81,12 +80,30 @@ declare_hm(token_kind_t, vec(bin_op_tys_t));
 
 typedef struct
 {
+    vec(ty_id_t) tys;
+    ty_id_t result;
+} un_op_tys_t;
+
+void un_op_tys_new(un_op_tys_t *op, ty_id_t result);
+void un_op_tys_free(un_op_tys_t *op);
+
+declare_vec(un_op_tys_t);
+declare_hm(token_kind_t, vec(un_op_tys_t));
+
+typedef struct
+{
     ty_id_t result, left, right;
 } bin_op_t;
+
+typedef struct
+{
+    ty_id_t result, ty;
+} un_op_t;
 
 struct ty_ctx_t
 {
     hash_map(token_kind_t, vec(bin_op_tys_t)) bin_ops;
+    hash_map(token_kind_t, vec(un_op_tys_t)) un_ops;
 
     hash_map(ty_t, ty_id_t) l_tbl;
     vec(ty_t) tys;
@@ -102,9 +119,12 @@ void ty_ctx_free(ty_ctx_t *tctx);
 
 void ty_ctx_init_builtin(ty_ctx_t *tctx);
 void ty_ctx_init_bin_ops(ty_ctx_t *tctx);
+void ty_ctx_init_un_ops(ty_ctx_t *tctx);
 
 bool ty_ctx_find_candidate_bin_op(ty_ctx_t *tctx, bin_op_t *candidate,
                                   token_kind_t op, ty_id_t left, ty_id_t right);
+bool ty_ctx_find_candidate_un_op(ty_ctx_t *tctx, un_op_t *candidate,
+                                 token_kind_t op, ty_id_t ty);
 
 ty_id_t ty_ctx_intern(ty_ctx_t *tctx, ty_t ty);
 ty_t const *ty_ctx_get(ty_ctx_t const *tctx, ty_id_t id);
@@ -122,9 +142,13 @@ ty_id_t ty_ctx_make_array_ty(ty_ctx_t *tctx, ty_id_t inner_ty_id, size_t n);
 
 bool ty_ctx_as_array_ty(ty_ctx_t *tctx, ty_id_t ty_id, struct ty_array_t *data);
 
+void ty_ctx_ty_fmt_append(ty_ctx_t *tctx, string_t *out, ty_id_t ty_id);
 void ty_ctx_ty_fmt(ty_ctx_t *tctx, string_t *out, ty_id_t ty_id);
+char const *ty_ctx_ty_article(ty_ctx_t *tctx, ty_id_t ty_id);
 
 bool ty_ctx_match_ty(ty_ctx_t *tctx, ty_id_t a, ty_id_t b);
+bool ty_ctx_multi_match_ty(ty_ctx_t *tctx, vec(ty_id_t) const *basis,
+                           ty_id_t b);
 
 // /// The static array `elem[len]` (`len > 0`). `STY_ERROR` if `elem` is.
 // sem_ty_t sem_ty_array(ty_ctx_t *tcx, sem_ty_t elem, int64_t len);

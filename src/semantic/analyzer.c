@@ -13,6 +13,7 @@
 #include "semantic/symbol.h"
 #include "semantic/ty.h"
 #include "span.h"
+#include "string/string.h"
 #include "utils/control.h"
 #include "utils/drop.h"
 #include "utils/guard.h"
@@ -27,40 +28,145 @@ typedef struct
 static expr_analysis_res_t check_expr(sema_t *sema, expr_t const *expr,
                                       ty_inst_t const *expected);
 
+static void un_op_note(sema_t *sema, diag_t *diag, expr_t const *expr,
+                       ty_id_t ty_id)
+{
+    assert(expr->kind == EXPR_UNARY, "expr must be unary");
+    struct unary_expr_t const *unary = &expr->data.unary;
+
+    drop(string_free) string_t ty_s;
+    ty_ctx_ty_fmt(&sema->tctx, &ty_s, ty_id);
+
+    // TODO: create a unified/generalized system for identifying correct types
+    // for the operator
+
+    vec(un_op_tys_t) const *ops = hm_get(token_kind_t, vec(un_op_tys_t))(
+        &sema->tctx.un_ops, &unary->op.kind);
+    if (ops == NULL)
+        panic("bug: unary operator does not accept any type.");
+
+    drop(vec_free(ty_id_t)) vec(ty_id_t) tys;
+    vec_new(ty_id_t)(&tys, NULL, 2);
+
+    vec_for_each(un_op_tys_t, op, (*ops), {vec_for_each(ty_id_t, ty, op->tys, {
+                     *vec_expand(ty_id_t)(&tys) = *ty;
+                 })});
+
+    drop(vec_free(string_t)) vec(string_t) ty_strs;
+    vec_new(string_t)(&ty_strs, string_free, 2);
+
+    vec_for_each(ty_id_t, ty, tys, {
+        string_t *ty_str = vec_expand(string_t)(&ty_strs);
+        string_init_wcap(ty_str, 8);
+
+        string_push(ty_str, '`');
+        ty_ctx_ty_fmt_append(&sema->tctx, ty_str, *ty);
+        string_push(ty_str, '`');
+    });
+
+    drop(string_free) string_t exp_tys;
+    vec_list_enum(string_t)(&ty_strs, &exp_tys, "or");
+
+    diag_note(diag, DIAG_DET_HELP, unary->operand->span,
+              "`" slice_fmt "` expects %s%s %s operand.", use(unary->op.lexeme),
+              tys.len == 1 ? ty_ctx_ty_article(&sema->tctx, tys.data[0]) : "",
+              tys.len == 1 ? " " : "", exp_tys.data);
+}
+
 static ty_id_t check_unary(sema_t *sema, expr_t const *expr)
 {
     assert(expr->kind == EXPR_UNARY, "expr must be unary");
     struct unary_expr_t const *unary = &expr->data.unary;
 
-    ty_id_t *req_op_ty = NULL;
-    switch (unary->op.kind)
+    ty_id_t ty = check_expr(sema, unary->operand, NULL).ty_id;
+
+    bool errored = ty_ctx_is_error(&sema->tctx, ty);
+
+    if (errored)
+        return sema->tctx.builtin_tys._error;
+
+    un_op_t candidate;
+    if (!ty_ctx_find_candidate_un_op(&sema->tctx, &candidate, unary->op.kind,
+                                     ty))
     {
-        case TOK_KW_NOT:
-            req_op_ty = &sema->tctx.builtin_tys._bool;
+        drop(string_free) string_t op_ty;
+        ty_ctx_ty_fmt(&sema->tctx, &op_ty, ty);
+
+        diag_t *diag = diag_ctx_add(sema->dctx, DIAG_ERROR, expr->span,
+                                    "unrecognized unary operation `" slice_fmt
+                                    "` for `%s`.",
+                                    use(unary->op.lexeme), op_ty.data);
+        un_op_note(sema, diag, expr, ty);
+
+        return sema->tctx.builtin_tys._error;
+    }
+
+    return candidate.result;
+}
+
+static void bin_op_note(sema_t *sema, diag_t *diag, expr_t const *expr,
+                        ty_id_t left_ty, ty_id_t right_ty)
+{
+    assert(expr->kind == EXPR_BINARY, "expr must be binary");
+    struct binary_expr_t const *binary = &expr->data.binary;
+
+    ty_t const *l_ty = ty_ctx_get(&sema->tctx, left_ty),
+               *r_ty = ty_ctx_get(&sema->tctx, right_ty);
+
+    drop(string_free) string_t l_ty_s, r_ty_s;
+    ty_ctx_ty_fmt(&sema->tctx, &l_ty_s, left_ty);
+    ty_ctx_ty_fmt(&sema->tctx, &r_ty_s, right_ty);
+
+    switch (binary->op.kind)
+    {
+        case TOK_KW_AND:
+        case TOK_KW_OR:
+        {
+            if (l_ty->kind != TY_BOOL || r_ty->kind != TY_BOOL)
+            {
+                drop(string_free) string_t req_ty_s;
+                ty_ctx_ty_fmt(&sema->tctx, &req_ty_s,
+                              sema->tctx.builtin_tys._bool);
+
+                diag_note(diag, DIAG_DET_HELP, expr->span,
+                          "operation `" slice_fmt "` expects `%s` operands.",
+                          use(binary->op.lexeme), req_ty_s.data);
+            }
+
+            break;
+        }
+
+        case TOK_EQ_EQ:
+        case TOK_BANG_EQ:
+            // TODO
+            // if (lhs == TY_STR || rhs == TY_STR)
+            //     report(sema, DIAG_ERROR, op,
+            //            "string literals cannot be compared, they can only be
+            //            " "written");
+            // else if (lhs != rhs &&
+            //          !(sem_ty_is_numeric(lhs) && sem_ty_is_numeric(rhs)))
+            //     report(sema, DIAG_ERROR, op,
+            //            "cannot compare a `%s` with a `%s` using `" slice_fmt
+            //            "`",
+            //            sem_ty_name(lhs), sem_ty_name(rhs), use(op->lexeme));
+            break;
+
+        case TOK_LT:
+        case TOK_GT:
+        case TOK_LT_EQ:
+        case TOK_GT_EQ:
+            // TODO
+            // if (!(sem_ty_is_numeric(lhs) && sem_ty_is_numeric(rhs)) &&
+            //     !(lhs == TY_CHAR && rhs == TY_CHAR))
+            //     report(sema, DIAG_ERROR, op,
+            //            "cannot compare a `%s` with a `%s` using `" slice_fmt
+            //            "` (it needs two numbers or two `char`s)",
+            //            sem_ty_name(lhs), sem_ty_name(rhs), use(op->lexeme));
             break;
 
         default:
             break;
     }
-
-    expr_analysis_res_t res = check_expr(
-        sema, unary->operand,
-        req_op_ty != NULL ? &(ty_inst_t){.id = *req_op_ty, .span = span_invalid}
-                          : NULL);
-
-    if (res.diag != NULL)
-    {
-        drop(string_free) string_t req_ty;
-        ty_ctx_ty_fmt(&sema->tctx, &req_ty, *req_op_ty);
-
-        diag_note(res.diag, DIAG_DET_HELP, unary->operand->span,
-                  "`" slice_fmt "` expects [article] `%s` operand.",
-                  use(unary->op.lexeme), req_ty.data);
-
-        return *req_op_ty;
-    }
-
-    return res.ty_id;
 }
 
 static ty_id_t check_binary(sema_t *sema, expr_t const *expr)
@@ -85,63 +191,14 @@ static ty_id_t check_binary(sema_t *sema, expr_t const *expr)
         ty_ctx_ty_fmt(&sema->tctx, &left_ty, l_ty);
         ty_ctx_ty_fmt(&sema->tctx, &right_ty, r_ty);
 
-        diag_ctx_add(sema->dctx, DIAG_ERROR, expr->span,
-                     "unrecognized operation `" slice_fmt
-                     "` between `%s` and `%s`.",
-                     use(binary->op.lexeme), left_ty.data, right_ty.data);
+        diag_t *diag = diag_ctx_add(
+            sema->dctx, DIAG_ERROR, expr->span,
+            "unrecognized operation `" slice_fmt "` between `%s` and `%s`.",
+            use(binary->op.lexeme), left_ty.data, right_ty.data);
+        bin_op_note(sema, diag, expr, l_ty, r_ty);
 
         return sema->tctx.builtin_tys._error;
     }
-
-    // TODO: provide additional note
-    // switch (op->kind)
-    // {
-    //     case TOK_KW_AND:
-    //     case TOK_KW_OR:
-    //         // TODO
-    //         // if (lhs != TY_BOOL || rhs != TY_BOOL)
-    //         //     report(sema, DIAG_ERROR, op,
-    //         //            "`" slice_fmt "` expects `bool` operands, found
-    //         `%s` "
-    //         //            "and `%s`",
-    //         //            use(op->lexeme), sem_ty_name(lhs),
-    //         sem_ty_name(rhs)); todo(); break;
-
-    //     case TOK_EQ_EQ:
-    //     case TOK_BANG_EQ:
-    //         // TODO
-    //         // if (lhs == TY_STR || rhs == TY_STR)
-    //         //     report(sema, DIAG_ERROR, op,
-    //         //            "string literals cannot be compared, they can only
-    //         be
-    //         //            " "written");
-    //         // else if (lhs != rhs &&
-    //         //          !(sem_ty_is_numeric(lhs) && sem_ty_is_numeric(rhs)))
-    //         //     report(sema, DIAG_ERROR, op,
-    //         //            "cannot compare a `%s` with a `%s` using `"
-    //         slice_fmt
-    //         //            "`",
-    //         //            sem_ty_name(lhs), sem_ty_name(rhs),
-    //         use(op->lexeme)); todo(); break;
-
-    //     case TOK_LT:
-    //     case TOK_GT:
-    //     case TOK_LT_EQ:
-    //     case TOK_GT_EQ:
-    //         // TODO
-    //         // if (!(sem_ty_is_numeric(lhs) && sem_ty_is_numeric(rhs)) &&
-    //         //     !(lhs == TY_CHAR && rhs == TY_CHAR))
-    //         //     report(sema, DIAG_ERROR, op,
-    //         //            "cannot compare a `%s` with a `%s` using `"
-    //         slice_fmt
-    //         //            "` (it needs two numbers or two `char`s)",
-    //         //            sem_ty_name(lhs), sem_ty_name(rhs),
-    //         use(op->lexeme)); todo(); break;
-
-    //     default:
-    //         panic("unexpected binary operator %s",
-    //         token_kind_name(op->kind));
-    // }
 
     return candidate.result;
 }
@@ -416,7 +473,7 @@ static void check_decl(sema_t *sema, struct decl_stmt_t const *decl)
         if (edecl != NULL)
         {
             diag_t *diag = diag_ctx_add(sema->dctx, DIAG_ERROR, item_span,
-                                        "variable `" slice_fmt
+                                        "variable name `" slice_fmt
                                         "` has already been used in an earlier"
                                         " declaration in this scope.",
                                         use(item->name.lexeme));
@@ -704,14 +761,20 @@ void sema_free(sema_t *sema)
     ty_ctx_free(&sema->tctx);
 }
 
-bool sema_is_compatible(sema_t *sema, ty_id_t expected, ty_id_t received)
+bool sema_ty_is_compatible(sema_t *sema, ty_id_t expected, ty_id_t received)
 {
     return ty_ctx_match_ty(&sema->tctx, expected, received);
 }
 
+bool sema_ty_some_compatible(sema_t *sema, vec(ty_id_t) const *expected,
+                             ty_id_t received)
+{
+    return ty_ctx_multi_match_ty(&sema->tctx, expected, received);
+}
+
 diag_t *sema_ty_check(sema_t *sema, ty_inst_t expected, ty_inst_t received)
 {
-    if (sema_is_compatible(sema, expected.id, received.id))
+    if (sema_ty_is_compatible(sema, expected.id, received.id))
         return NULL;
 
     drop(string_free) string_t expected_ty, received_ty;
@@ -724,6 +787,30 @@ diag_t *sema_ty_check(sema_t *sema, ty_inst_t expected, ty_inst_t received)
 
     if (!span_is_invalid(expected.span))
         diag_note(diag, DIAG_DET_NOTE, expected.span, "expected due to this");
+
+    return diag;
+}
+
+diag_t *sema_ty_check_some(sema_t *sema, vec(ty_inst_t) const *expected,
+                           ty_inst_t received)
+{
+    drop(vec_free(string_t)) vec(string_t) ty_strs;
+    vec_new(string_t)(&ty_strs, string_free, 4);
+
+    vec_for_each(ty_inst_t, ty, (*expected), {
+        if (ty_ctx_match_ty(&sema->tctx, ty->id, received.id))
+            return NULL;
+
+        ty_ctx_ty_fmt(&sema->tctx, vec_expand(string_t)(&ty_strs), ty->id);
+    });
+
+    drop(string_free) string_t received_ty, ty_l_enum;
+    ty_ctx_ty_fmt(&sema->tctx, &received_ty, received.id);
+
+    vec_list_enum(string_t)(&ty_strs, &ty_l_enum, "or");
+    diag_t *diag = diag_ctx_add(sema->dctx, DIAG_ERROR, received.span,
+                                "expected %s, received `%s`.", ty_l_enum.data,
+                                received_ty.data);
 
     return diag;
 }

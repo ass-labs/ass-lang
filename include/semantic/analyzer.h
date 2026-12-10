@@ -34,11 +34,16 @@ typedef struct
 void sema_new(sema_t *sema, diag_ctx_t *dctx);
 void sema_free(sema_t *sema);
 
-bool sema_is_compatible(sema_t *sema, ty_id_t expected, ty_id_t received);
+bool sema_ty_is_compatible(sema_t *sema, ty_id_t expected, ty_id_t received);
+bool sema_ty_some_compatible(sema_t *sema, vec(ty_id_t) const *expected,
+                             ty_id_t received);
+
 /// Similar to `sema_is_compatible`, however, rather than returning a
 /// boolean result after the compatibility check, it creates a
 /// diagnostic--specifically--a type error, stating incompatibility.
 diag_t *sema_ty_check(sema_t *sema, ty_inst_t expected, ty_inst_t received);
+diag_t *sema_ty_check_some(sema_t *sema, vec(ty_inst_t) const *expected,
+                           ty_inst_t received);
 
 /// Result of resolving an assignable place such as `x` or `xs[i][j]`.
 typedef struct
@@ -88,7 +93,7 @@ bool sema_analyze(sema_t *sema, program_node_t const *program);
                                                                                \
             if (!state->used)                                                  \
                 diag_ctx_add(sema->dctx, DIAG_WARNING, sym->name.span,         \
-                             "unused variable `" slice_fmt "`.",                \
+                             "unused variable `" slice_fmt "`.",               \
                              use(sym->name.lexeme));                           \
         })                                                                     \
     });
