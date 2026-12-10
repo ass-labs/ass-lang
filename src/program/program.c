@@ -8,18 +8,19 @@
 #include "ast/print.h"
 #include "ast/program.h"
 #include "config.h"
-#include "string/slice.h"
-#include "string/string.h"
 #include "diag/diag.h"
 #include "diag/reporter.h"
 #include "lexical/analyzer.h"
 #include "program/program.h"
 #include "semantic/analyzer.h"
+#include "string/slice.h"
+#include "string/string.h"
 #include "syntax/analyzer.h"
 #include "utils/control.h"
 #include "utils/drop.h"
 #include "utils/file.h"
 #include "utils/guard.h"
+#include "utils/log.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -244,6 +245,8 @@ static void program_output_ast(program_t *program, program_node_t const *ast)
 
 bool program_run(program_t *program)
 {
+    __DEBUG = CONFIG.debug;
+
     struct timespec start, end;
     clock_gettime(CLOCK_MONOTONIC, &start);
 
