@@ -385,7 +385,7 @@ void ty_ctx_init_un_ops(ty_ctx_t *tctx)
         un_op_def(tctx->builtin_tys._dnum, d_tys);
     }
 
-    { // -
+    { // NOT
         vec(un_op_tys_t) *un_ops = hm_insert(token_kind_t, vec(un_op_tys_t))(
             &tctx->un_ops, TOK_KW_NOT, (vec(un_op_tys_t)){0});
         vec_new(un_op_tys_t)(un_ops, un_op_tys_free, 4);
@@ -393,6 +393,8 @@ void ty_ctx_init_un_ops(ty_ctx_t *tctx)
         ty_id_t b_tys[] = {tctx->builtin_tys._bool};
         un_op_def(tctx->builtin_tys._bool, b_tys);
     }
+
+#undef un_op_def
 }
 
 bool ty_ctx_find_candidate_bin_op(ty_ctx_t *tctx, bin_op_t *candidate,

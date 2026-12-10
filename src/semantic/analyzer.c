@@ -37,9 +37,6 @@ static void un_op_note(sema_t *sema, diag_t *diag, expr_t const *expr,
     drop(string_free) string_t ty_s;
     ty_ctx_ty_fmt(&sema->tctx, &ty_s, ty_id);
 
-    // TODO: create a unified/generalized system for identifying correct types
-    // for the operator
-
     vec(un_op_tys_t) const *ops = hm_get(token_kind_t, vec(un_op_tys_t))(
         &sema->tctx.un_ops, &unary->op.kind);
     if (ops == NULL)
@@ -68,7 +65,7 @@ static void un_op_note(sema_t *sema, diag_t *diag, expr_t const *expr,
     vec_list_enum(string_t)(&ty_strs, &exp_tys, "or");
 
     diag_note(diag, DIAG_DET_HELP, unary->operand->span,
-              "`" slice_fmt "` expects %s%s %s operand.", use(unary->op.lexeme),
+              "`" slice_fmt "` expects %s%s%s operand.", use(unary->op.lexeme),
               tys.len == 1 ? ty_ctx_ty_article(&sema->tctx, tys.data[0]) : "",
               tys.len == 1 ? " " : "", exp_tys.data);
 }
