@@ -17,6 +17,7 @@
 #include "utils/control.h"
 #include "utils/drop.h"
 #include "utils/guard.h"
+#include "utils/numeric.h"
 
 typedef struct
 {
@@ -27,6 +28,14 @@ typedef struct
 
 static expr_analysis_res_t check_expr(sema_t *sema, expr_t const *expr,
                                       ty_inst_t const *expected);
+
+static void style_ty(sema_t *sema, string_t *out, ty_id_t ty_id)
+{
+    string_init_wcap(out, 4);
+    string_push(out, '`');
+    ty_ctx_ty_fmt_append(&sema->tctx, out, ty_id);
+    string_push(out, '`');
+}
 
 static void un_op_note(sema_t *sema, diag_t *diag, expr_t const *expr,
                        ty_id_t ty_id)
@@ -55,10 +64,7 @@ static void un_op_note(sema_t *sema, diag_t *diag, expr_t const *expr,
     vec_for_each(ty_id_t, ty, tys, {
         string_t *ty_str = vec_expand(string_t)(&ty_strs);
         string_init_wcap(ty_str, 8);
-
-        string_push(ty_str, '`');
-        ty_ctx_ty_fmt_append(&sema->tctx, ty_str, *ty);
-        string_push(ty_str, '`');
+        style_ty(sema, ty_str, *ty);
     });
 
     drop(string_free) string_t exp_tys;
@@ -107,63 +113,47 @@ static void bin_op_note(sema_t *sema, diag_t *diag, expr_t const *expr,
     assert(expr->kind == EXPR_BINARY, "expr must be binary");
     struct binary_expr_t const *binary = &expr->data.binary;
 
-    ty_t const *l_ty = ty_ctx_get(&sema->tctx, left_ty),
-               *r_ty = ty_ctx_get(&sema->tctx, right_ty);
+    vec(bin_op_tys_t) const *bin_ops = hm_get(token_kind_t, vec(bin_op_tys_t))(
+        &sema->tctx.bin_ops, &binary->op.kind);
+    if (bin_ops == NULL)
+        return;
 
-    drop(string_free) string_t l_ty_s, r_ty_s;
-    ty_ctx_ty_fmt(&sema->tctx, &l_ty_s, left_ty);
-    ty_ctx_ty_fmt(&sema->tctx, &r_ty_s, right_ty);
+    (void)diag, (void)left_ty, (void)right_ty;
 
-    switch (binary->op.kind)
-    {
-        case TOK_KW_AND:
-        case TOK_KW_OR:
+    vec_for_each(bin_op_tys_t, op, (*bin_ops), {
+        drop(string_free) string_t result;
+        style_ty(sema, &result, op->result);
+
+        drop(vec_free(string_t)) vec(string_t) left_tys;
+        drop(vec_free(string_t)) vec(string_t) right_tys;
+
+        vec_new(string_t)(&left_tys, string_free, 2);
+        vec_new(string_t)(&right_tys, string_free, 2);
+
+        for (size_t i = 0; i < max(op->left.len, op->right.len); ++i)
         {
-            if (l_ty->kind != TY_BOOL || r_ty->kind != TY_BOOL)
-            {
-                drop(string_free) string_t req_ty_s;
-                ty_ctx_ty_fmt(&sema->tctx, &req_ty_s,
-                              sema->tctx.builtin_tys._bool);
+            ty_id_t const *l_ty = vec_get(ty_id_t)(&op->left, i);
+            if (l_ty != NULL)
+                ty_ctx_ty_fmt(&sema->tctx, vec_expand(string_t)(&left_tys),
+                              *l_ty);
 
-                diag_note(diag, DIAG_DET_HELP, expr->span,
-                          "operation `" slice_fmt "` expects `%s` operands.",
-                          use(binary->op.lexeme), req_ty_s.data);
-            }
-
-            break;
+            ty_id_t const *r_ty = vec_get(ty_id_t)(&op->right, i);
+            if (r_ty != NULL)
+                ty_ctx_ty_fmt(&sema->tctx, vec_expand(string_t)(&right_tys),
+                              *r_ty);
         }
 
-        case TOK_EQ_EQ:
-        case TOK_BANG_EQ:
-            // TODO
-            // if (lhs == TY_STR || rhs == TY_STR)
-            //     report(sema, DIAG_ERROR, op,
-            //            "string literals cannot be compared, they can only be
-            //            " "written");
-            // else if (lhs != rhs &&
-            //          !(sem_ty_is_numeric(lhs) && sem_ty_is_numeric(rhs)))
-            //     report(sema, DIAG_ERROR, op,
-            //            "cannot compare a `%s` with a `%s` using `" slice_fmt
-            //            "`",
-            //            sem_ty_name(lhs), sem_ty_name(rhs), use(op->lexeme));
-            break;
+        drop(string_free) string_t left;
+        drop(string_free) string_t right;
 
-        case TOK_LT:
-        case TOK_GT:
-        case TOK_LT_EQ:
-        case TOK_GT_EQ:
-            // TODO
-            // if (!(sem_ty_is_numeric(lhs) && sem_ty_is_numeric(rhs)) &&
-            //     !(lhs == TY_CHAR && rhs == TY_CHAR))
-            //     report(sema, DIAG_ERROR, op,
-            //            "cannot compare a `%s` with a `%s` using `" slice_fmt
-            //            "` (it needs two numbers or two `char`s)",
-            //            sem_ty_name(lhs), sem_ty_name(rhs), use(op->lexeme));
-            break;
+        vec_join(string_t)(&left_tys, &left, " | ");
+        vec_join(string_t)(&right_tys, &right, " | ");
 
-        default:
-            break;
-    }
+        diag_note(
+            diag, DIAG_DET_HELP, diag->span,
+            "recognized operation #%zu: `<%s>` " slice_fmt " `<%s>` -> %s",
+            i + 1, left.data, use(binary->op.lexeme), right.data, result.data);
+    });
 }
 
 static ty_id_t check_binary(sema_t *sema, expr_t const *expr)
@@ -229,9 +219,9 @@ static ty_id_t check_index(sema_t *sema, ty_id_t base_ty_id, expr_t const *expr)
         return sema->tctx.builtin_tys._error;
     }
 
-    // TODO (optional): when `ix->index` is a constant and `len >= 0`, report
-    // an out-of-bounds index here. It needs a small constant evaluator.
-    // (void)len;
+    // TODO (optional): when `ix->index` is a constant and `len >= 0`,
+    // report an out-of-bounds index here. It needs a small constant
+    // evaluator. (void)len;
 
     return data.ty;
 }
@@ -518,8 +508,8 @@ static void check_decl(sema_t *sema, struct decl_stmt_t const *decl)
             // //     //     report(sema, DIAG_ERROR, at,
             // //     //            "a `dnum` value cannot be stored in `"
             // slice_fmt
-            // //     //            "` of type `wnum`, its fractional part would
-            // be lost%s",
+            // //     //            "` of type `wnum`, its fractional part
+            // would be lost%s",
             // //     //            use(name), hint != NULL ? hint : "");
             // //     // else
             // //     //     report(sema, DIAG_ERROR, at,
@@ -633,13 +623,15 @@ static void check_assign(sema_t *sema, stmt_t const *stmt)
         }
     }
 
-    // TODO: set state and potentially add notes on specific compound assignment
-    // operators
+    // TODO: set state and potentially add notes on specific compound
+    // assignment operators
     //     if (val != TY_ERROR)
     //     {
-    //         // if (!sem_ty_is_numeric(sym->ty) || !sem_ty_is_numeric(val))
+    //         // if (!sem_ty_is_numeric(sym->ty) ||
+    //         !sem_ty_is_numeric(val))
     //         //     report(sema, DIAG_ERROR, op,
-    //         //            "`" slice_fmt "` cannot be applied to `%s` and `%s`
+    //         //            "`" slice_fmt "` cannot be applied to `%s` and
+    //         `%s`
     //         //            (it " "needs `wnum` or `dnum` operands)",
     //         //            use(op->lexeme), sem_ty_name(sym->ty),
     //         //            sem_ty_name(val));

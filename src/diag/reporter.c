@@ -1,8 +1,8 @@
 #include <math.h>
 
 #include "collection/vec.h"
-#include "string/string.h"
 #include "diag/reporter.h"
+#include "string/string.h"
 #include "utils/drop.h"
 #include "utils/file.h"
 #include "utils/text.h"
@@ -140,13 +140,16 @@ void cli_reporter_report(cli_reporter_t *reporter)
 
             pos_range_t det_range = span_to_pos_range_with(det->span, &lines);
 
-            println("%s == %s:%s %s\n%s => %s:%u:%u%s", det_color,
+            println("%s == %s:%s %s", det_color,
                     det->kind == DIAG_DET_NOTE ? "note" : "help", RESET,
-                    h_det_msg.data, rgb_fg("", "75;75;75"), sliced.data,
-                    det_range.from.row, det_range.from.col, RESET);
+                    h_det_msg.data, RESET);
 
             if (!span_eq(diag->span, det->span))
+            {
+                println("%s => %s:%u:%u%s", rgb_fg("", "75;75;75"), sliced.data,
+                        det_range.from.row, det_range.from.col, RESET);
                 snippet_print_with(&lines, det_range, det_color);
+            }
         });
 
         // TODO: print subdiagnostics
