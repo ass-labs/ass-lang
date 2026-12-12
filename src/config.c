@@ -9,5 +9,5 @@ config_t CONFIG = (config_t){
                                         // symbol table per file in the stdout
     ,
     .p_conf = PCONF_LL,
-    // .debug = true,
+    .debug = true,
 };

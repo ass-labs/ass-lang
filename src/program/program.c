@@ -183,16 +183,16 @@ static void program_output_sym_table(program_t *program, lexer_t const *lexer)
 {
     if (CONFIG.out_conf & OCONF_GEN_SYM_TABLE)
     {
+        drop(string_free) string_t cwd;
+        string_init_wcap(&cwd, program->file_path.len);
+        if (GETCWD(cwd.data, cwd.cap) == NULL)
+            panic("failed to retrieve the current working directory");
+
         drop(string_free) string_t abs_out_path;
         FILE *out = open_output(program, SYM_TABLE_EXT, &abs_out_path);
 
         write_sym_table(out, lexer);
         fclose(out);
-
-        drop(string_free) string_t cwd;
-        string_init_wcap(&cwd, program->file_path.len);
-        if (GETCWD(cwd.data, cwd.cap) == NULL)
-            panic("failed to retrieve the current working directory");
 
         drop(string_free) string_t out_path;
         path_slice_common(&out_path, to_slice(&abs_out_path), to_slice(&cwd));
@@ -210,14 +210,14 @@ static void program_output_derivation(program_t *program, pt_node_t const *root,
     if (root == NULL || !(CONFIG.out_conf & OCONF_GEN_DERIVATIONS))
         return;
 
-    drop(string_free) string_t abs_out_path;
-    FILE *out = open_output(program, rightmost ? RIGHTMOST_EXT : LEFTMOST_EXT,
-                            &abs_out_path);
-
     drop(string_free) string_t cwd;
     string_init_wcap(&cwd, program->file_path.len);
     if (GETCWD(cwd.data, cwd.cap) == NULL)
         panic("failed to retrieve the current working directory.");
+
+    drop(string_free) string_t abs_out_path;
+    FILE *out = open_output(program, rightmost ? RIGHTMOST_EXT : LEFTMOST_EXT,
+                            &abs_out_path);
 
     pt_write_derivation(out, root, rightmost);
     fclose(out);
@@ -234,11 +234,19 @@ static void program_output_ast(program_t *program, program_node_t const *ast)
     if (!(CONFIG.out_conf & OCONF_GEN_AST))
         return;
 
-    drop(string_free) string_t out_path;
-    FILE *out = open_output(program, AST_EXT, &out_path);
+    drop(string_free) string_t cwd;
+    string_init_wcap(&cwd, program->file_path.len);
+    if (GETCWD(cwd.data, cwd.cap) == NULL)
+        panic("failed to retrieve the current working directory.");
+
+    drop(string_free) string_t abs_out_path;
+    FILE *out = open_output(program, AST_EXT, &abs_out_path);
 
     ast_write(out, ast);
     fclose(out);
+
+    drop(string_free) string_t out_path;
+    path_slice_common(&out_path, to_slice(&abs_out_path), to_slice(&cwd));
 
     dprintln("AST written to '%s'", out_path.data);
 }
