@@ -186,7 +186,7 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
     { // +
         vec(bin_op_tys_t) *bin_ops = hm_insert(token_kind_t, vec(bin_op_tys_t))(
             &tctx->bin_ops, TOK_PLUS, (vec(bin_op_tys_t)){0});
-        vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
+        vec_new(bin_op_tys_t)(bin_ops, bin_op_tys_free, 4);
 
         indiv_bin_op_def(wnum_dnum_char_tys, wnum_dnum_char_tys,
                          wnum_dnum_char_tys)
@@ -195,7 +195,7 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
     { // -
         vec(bin_op_tys_t) *bin_ops = hm_insert(token_kind_t, vec(bin_op_tys_t))(
             &tctx->bin_ops, TOK_MINUS, (vec(bin_op_tys_t)){0});
-        vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
+        vec_new(bin_op_tys_t)(bin_ops, bin_op_tys_free, 4);
 
         indiv_bin_op_def(wnum_dnum_char_tys, wnum_dnum_char_tys,
                          wnum_dnum_char_tys)
@@ -204,7 +204,7 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
     { // *
         vec(bin_op_tys_t) *bin_ops = hm_insert(token_kind_t, vec(bin_op_tys_t))(
             &tctx->bin_ops, TOK_STAR, (vec(bin_op_tys_t)){0});
-        vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
+        vec_new(bin_op_tys_t)(bin_ops, bin_op_tys_free, 4);
 
         indiv_bin_op_def(wnum_dnum_char_tys, wnum_dnum_char_tys,
                          wnum_dnum_char_tys)
@@ -213,7 +213,7 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
     { // / - always results in a `dnum`
         vec(bin_op_tys_t) *bin_ops = hm_insert(token_kind_t, vec(bin_op_tys_t))(
             &tctx->bin_ops, TOK_SLASH, (vec(bin_op_tys_t)){0});
-        vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
+        vec_new(bin_op_tys_t)(bin_ops, bin_op_tys_free, 4);
 
         ty_id_t result_tys[] = {tctx->builtin_tys._dnum,
                                 tctx->builtin_tys._dnum,
@@ -224,7 +224,7 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
     { // // - always results in a `wnum`
         vec(bin_op_tys_t) *bin_ops = hm_insert(token_kind_t, vec(bin_op_tys_t))(
             &tctx->bin_ops, TOK_SLASH_SLASH, (vec(bin_op_tys_t)){0});
-        vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
+        vec_new(bin_op_tys_t)(bin_ops, bin_op_tys_free, 4);
 
         ty_id_t result_tys[] = {tctx->builtin_tys._dnum,
                                 tctx->builtin_tys._dnum,
@@ -235,7 +235,7 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
     { // %
         vec(bin_op_tys_t) *bin_ops = hm_insert(token_kind_t, vec(bin_op_tys_t))(
             &tctx->bin_ops, TOK_SLASH_SLASH, (vec(bin_op_tys_t)){0});
-        vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
+        vec_new(bin_op_tys_t)(bin_ops, bin_op_tys_free, 4);
 
         indiv_bin_op_def(wnum_dnum_char_tys, wnum_dnum_char_tys,
                          wnum_dnum_char_tys)
@@ -244,7 +244,7 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
     { // ^
         vec(bin_op_tys_t) *bin_ops = hm_insert(token_kind_t, vec(bin_op_tys_t))(
             &tctx->bin_ops, TOK_PERCENT, (vec(bin_op_tys_t)){0});
-        vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
+        vec_new(bin_op_tys_t)(bin_ops, bin_op_tys_free, 4);
 
         indiv_bin_op_def(wnum_dnum_tys, wnum_dnum_tys, wnum_dnum_tys)
     }
@@ -257,7 +257,7 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
             vec(bin_op_tys_t) *bin_ops =
                 hm_insert(token_kind_t, vec(bin_op_tys_t))(
                     &tctx->bin_ops, ops[i], (vec(bin_op_tys_t)){0});
-            vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
+            vec_new(bin_op_tys_t)(bin_ops, bin_op_tys_free, 4);
 
             ty_id_t result_tys[] = {tctx->builtin_tys._bool,
                                     tctx->builtin_tys._bool,
@@ -274,7 +274,7 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
             vec(bin_op_tys_t) *bin_ops =
                 hm_insert(token_kind_t, vec(bin_op_tys_t))(
                     &tctx->bin_ops, ops[i], (vec(bin_op_tys_t)){0});
-            vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
+            vec_new(bin_op_tys_t)(bin_ops, bin_op_tys_free, 4);
 
             ty_id_t result_tys[] = {
                 tctx->builtin_tys._bool, tctx->builtin_tys._bool,
@@ -293,7 +293,7 @@ void ty_ctx_init_bin_ops(ty_ctx_t *tctx)
             vec(bin_op_tys_t) *bin_ops =
                 hm_insert(token_kind_t, vec(bin_op_tys_t))(
                     &tctx->bin_ops, ops[i], (vec(bin_op_tys_t)){0});
-            vec_new(bin_op_tys_t)(bin_ops, NULL, 4);
+            vec_new(bin_op_tys_t)(bin_ops, bin_op_tys_free, 4);
 
             indiv_bin_op_def((ty_id_t[]){tctx->builtin_tys._bool},
                              (ty_id_t[]){tctx->builtin_tys._bool},
