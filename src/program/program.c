@@ -32,8 +32,7 @@
 #endif
 
 #define SYM_TABLE_EXT ".sym"
-#define LEFTMOST_EXT ".leftmost"
-#define RIGHTMOST_EXT ".rightmost"
+#define DERIV_EXT ".deriv"
 #define HPT_EXT ".hpt"
 #define VPT_EXT ".vpt"
 #define AST_EXT ".ast"
@@ -200,15 +199,14 @@ static void program_output_sym_table(program_t *program, lexer_t const *lexer)
         drop(string_free) string_t out_path;
         path_slice_common(&out_path, to_slice(&abs_out_path), to_slice(&cwd));
 
-        dprintln("symbol table written to '%s'", out_path.data);
+        dprintln("written symbol table to '%s'", out_path.data);
     }
 
     if (CONFIG.out_conf & OCONF_LOG_SYM_TABLE)
         write_sym_table(stdout, lexer);
 }
 
-static void program_output_derivation(program_t *program, pt_node_t const *root,
-                                      bool rightmost)
+static void program_output_derivation(program_t *program, pt_node_t const *root)
 {
     if (root == NULL || !(CONFIG.out_conf & OCONF_GEN_DERIVATIONS))
         return;
@@ -219,17 +217,15 @@ static void program_output_derivation(program_t *program, pt_node_t const *root,
         panic("failed to retrieve the current working directory.");
 
     drop(string_free) string_t abs_out_path;
-    FILE *out = open_output(program, rightmost ? RIGHTMOST_EXT : LEFTMOST_EXT,
-                            &abs_out_path);
+    FILE *out = open_output(program, DERIV_EXT, &abs_out_path);
 
-    pt_write_derivation(out, root, rightmost);
+    pt_write_derivation(out, root);
     fclose(out);
 
     drop(string_free) string_t out_path;
     path_slice_common(&out_path, to_slice(&abs_out_path), to_slice(&cwd));
 
-    dprintln("%s derivation written to '%s'",
-             rightmost ? "rightmost" : "leftmost", out_path.data);
+    dprintln("written derivation to '%s'", out_path.data);
 }
 
 static void program_output_pt(program_t *program, parse_tree_t *ptree)
@@ -252,7 +248,7 @@ static void program_output_pt(program_t *program, parse_tree_t *ptree)
         drop(string_free) string_t out_path;
         path_slice_common(&out_path, to_slice(&abs_out_path), to_slice(&cwd));
 
-        dprintln("Horizontal parse tree written to '%s'", out_path.data);
+        dprintln("written horizontal parse tree to '%s'", out_path.data);
     }
 
     if (CONFIG.out_conf & OCONF_GEN_PT_VERTICAL)
@@ -265,7 +261,7 @@ static void program_output_pt(program_t *program, parse_tree_t *ptree)
         drop(string_free) string_t out_path;
         path_slice_common(&out_path, to_slice(&abs_out_path), to_slice(&cwd));
 
-        dprintln("Vertical parse tree written to '%s'", out_path.data);
+        dprintln("written vertical parse tree to '%s'", out_path.data);
     }
 }
 
@@ -288,7 +284,7 @@ static void program_output_ast(program_t *program, program_node_t const *ast)
     drop(string_free) string_t out_path;
     path_slice_common(&out_path, to_slice(&abs_out_path), to_slice(&cwd));
 
-    dprintln("AST written to '%s'", out_path.data);
+    dprintln("written AST to '%s'", out_path.data);
 }
 
 static bool program_pipeline(program_t *program, diag_ctx_t *dctx)
@@ -304,7 +300,6 @@ static bool program_pipeline(program_t *program, diag_ctx_t *dctx)
               to_slice(&program->src));
     lexer_analyze(&lexer);
 
-    // Symbol Table
     program_output_sym_table(program, &lexer);
 
     bool ok = dctx->count[1] == 0;
@@ -320,7 +315,7 @@ static bool program_pipeline(program_t *program, diag_ctx_t *dctx)
 
     ok = parser_parse(&parser, &ast);
 
-    program_output_derivation(program, parser.tree.root, false);
+    program_output_derivation(program, parser.tree.root);
     program_output_pt(program, &parser.tree);
     program_output_ast(program, &ast);
 

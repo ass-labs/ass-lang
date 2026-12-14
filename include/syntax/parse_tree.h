@@ -48,9 +48,9 @@ void pt_add_child(pt_node_t *parent, pt_node_t *child);
 bool pt_equal(pt_node_t const *a, pt_node_t const *b);
 
 /// Writes the derivation of the tree, one sentential form per line (e.g.
-/// `<program> => <stmt_list>`), expanding the leftmost or the rightmost
-/// nonterminal at every step.
-void pt_write_derivation(FILE *out, pt_node_t const *root, bool rightmost);
+/// `<program> => <stmt_list>`), expanding the leftmost nonterminal at every
+/// step.
+void pt_write_derivation(FILE *out, pt_node_t const *root);
 
 void pt_write_horizontal(FILE *out, pt_node_t const *root);
 void pt_write_vertical(FILE *out, pt_node_t const *root);

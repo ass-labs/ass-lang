@@ -100,21 +100,18 @@ static void write_sentential_form(FILE *out, vec(pt_node_ptr_t) const *form)
     fputc('\n', out);
 }
 
-/// Index of the leftmost (or rightmost) nonterminal of `form`, or `form->len`
-/// if it only has terminals left.
-static size_t find_nonterminal(vec(pt_node_ptr_t) const *form, bool rightmost)
+/// Index of the leftmost nonterminal of `form`, or `form->len` if it only has
+/// terminals left.
+static size_t find_nonterminal(vec(pt_node_ptr_t) const *form)
 {
-    for (size_t k = 0; k < form->len; ++k)
-    {
-        size_t i = rightmost ? form->len - 1 - k : k;
+    for (size_t i = 0; i < form->len; ++i)
         if (!is_terminal(form->data[i]->sym))
             return i;
-    }
 
     return form->len;
 }
 
-void pt_write_derivation(FILE *out, pt_node_t const *root, bool rightmost)
+void pt_write_derivation(FILE *out, pt_node_t const *root)
 {
     vec(pt_node_ptr_t) form, next;
     vec_new(pt_node_ptr_t)(&form, NULL, 16);
@@ -127,8 +124,8 @@ void pt_write_derivation(FILE *out, pt_node_t const *root, bool rightmost)
     fputs(root_name.data, out);
 
     size_t idx;
-    for (bool first = true;
-         (idx = find_nonterminal(&form, rightmost)) < form.len; first = false)
+    for (bool first = true; (idx = find_nonterminal(&form)) < form.len;
+         first = false)
     {
         // next = form[..idx] + children + form[idx + 1..]
         next.len = 0;
@@ -407,7 +404,8 @@ void pt_write_vertical(FILE *out, pt_node_t const *root)
     for (size_t y = 0; y < c.height; ++y)
     {
         size_t end = c.width;
-        while (end && !cell_at(&c, end - 1, y)->text && !cell_at(&c, end - 1, y)->lines)
+        while (end && !cell_at(&c, end - 1, y)->text &&
+               !cell_at(&c, end - 1, y)->lines)
             --end;
 
         for (size_t x = 0; x < end; ++x)
