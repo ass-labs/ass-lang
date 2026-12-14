@@ -19,8 +19,11 @@ typedef enum : uint8_t
     /// parser) to `<file>.leftmost` and the rightmost derivation (from the LR
     /// parser) to `<file>.rightmost`
     OCONF_GEN_DERIVATIONS = 1 << 2,
+    /// Writes the parse tree of each source file to `<file>.ast`
+    OCONF_GEN_PT_HORIZONTAL = 1 << 3,
+    OCONF_GEN_PT_VERTICAL = 1 << 4,
     /// Writes the AST of each source file to `<file>.ast`
-    OCONF_GEN_AST = 1 << 3,
+    OCONF_GEN_AST = 1 << 5,
 } out_config_t;
 
 /// Syntax analyzers to run, a bit flag. When both run, their parse trees are

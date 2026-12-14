@@ -1,12 +1,16 @@
 #ifndef __SYNTAX_PARSE_TREE_H__
 #define __SYNTAX_PARSE_TREE_H__
 
+#include <ctype.h>
 #include <stdbool.h>
 #include <stdio.h>
 
 #include "collection/vec.h"
 #include "lexical/token.h"
 #include "syntax/grammar.h"
+
+#define CHILD_COUNT(n) ((size_t)(n)->children.len)
+#define CHILD_AT(n, i) ((n)->children.data[(i)])
 
 typedef struct pt_node_t pt_node_t;
 typedef pt_node_t *pt_node_ptr_t;
@@ -47,5 +51,8 @@ bool pt_equal(pt_node_t const *a, pt_node_t const *b);
 /// `<program> => <stmt_list>`), expanding the leftmost or the rightmost
 /// nonterminal at every step.
 void pt_write_derivation(FILE *out, pt_node_t const *root, bool rightmost);
+
+void pt_write_horizontal(FILE *out, pt_node_t const *root);
+void pt_write_vertical(FILE *out, pt_node_t const *root);
 
 #endif

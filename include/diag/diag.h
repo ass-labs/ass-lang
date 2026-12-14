@@ -7,8 +7,9 @@
 #include <stdio.h>
 
 #include "collection/vec.h"
-#include "string/slice.h"
 #include "span.h"
+#include "string/slice.h"
+#include "utils/general.h"
 
 typedef enum : uint8_t
 {
@@ -61,10 +62,9 @@ struct diag_t
 void diag_new(diag_t *diag, span_t span, diag_severity_t sev);
 void diag_free(diag_t *diag);
 
-__attribute__((format(printf, 4, 5))) void diag_note(diag_t *diag,
-                                                     diag_detail_kind_t kind,
-                                                     span_t span,
-                                                     char const *fmt, ...);
+PRINTF_FMT(4, 5)
+void diag_note(diag_t *diag, diag_detail_kind_t kind, span_t span,
+               char const *fmt, ...);
 
 /// Collects diagnostics so they can be printed sorted by position: some are
 /// only found late (e.g. unused variables, at the end of their scope).
@@ -80,9 +80,9 @@ void diag_ctx_free(diag_ctx_t *dctx);
 
 /// Adds a diagnostic and returns it, so a note can be attached with
 /// `diag_note`.
-__attribute__((format(printf, 4, 5))) diag_t *
-diag_ctx_add(diag_ctx_t *dctx, diag_severity_t severity, span_t span,
-             char const *fmt, ...);
+PRINTF_FMT(4, 5)
+diag_t *diag_ctx_add(diag_ctx_t *dctx, diag_severity_t severity, span_t span,
+                     char const *fmt, ...);
 
 // __attribute__((format(printf, 4, 5))) void
 // diag_note(diag_t *diag, uint32_t row, uint32_t col, char const *fmt, ...);

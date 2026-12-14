@@ -16,6 +16,7 @@
 #include "string/slice.h"
 #include "string/string.h"
 #include "syntax/analyzer.h"
+#include "syntax/parse_tree.h"
 #include "utils/control.h"
 #include "utils/drop.h"
 #include "utils/file.h"
@@ -33,6 +34,8 @@
 #define SYM_TABLE_EXT ".sym"
 #define LEFTMOST_EXT ".leftmost"
 #define RIGHTMOST_EXT ".rightmost"
+#define HPT_EXT ".hpt"
+#define VPT_EXT ".vpt"
 #define AST_EXT ".ast"
 
 static bool is_regular_file(const char *path)
@@ -229,6 +232,43 @@ static void program_output_derivation(program_t *program, pt_node_t const *root,
              rightmost ? "rightmost" : "leftmost", out_path.data);
 }
 
+static void program_output_pt(program_t *program, parse_tree_t *ptree)
+{
+    if (!(CONFIG.out_conf & (OCONF_GEN_PT_HORIZONTAL | OCONF_GEN_PT_VERTICAL)))
+        return;
+
+    drop(string_free) string_t cwd;
+    string_init_wcap(&cwd, program->file_path.len);
+    if (GETCWD(cwd.data, cwd.cap) == NULL)
+        panic("failed to retrieve the current working directory.");
+
+    if (CONFIG.out_conf & OCONF_GEN_PT_HORIZONTAL)
+    {
+        drop(string_free) string_t abs_out_path;
+        FILE *out = open_output(program, HPT_EXT, &abs_out_path);
+        pt_write_horizontal(out, ptree->root);
+        fclose(out);
+
+        drop(string_free) string_t out_path;
+        path_slice_common(&out_path, to_slice(&abs_out_path), to_slice(&cwd));
+
+        dprintln("Horizontal parse tree written to '%s'", out_path.data);
+    }
+
+    if (CONFIG.out_conf & OCONF_GEN_PT_VERTICAL)
+    {
+        drop(string_free) string_t abs_out_path;
+        FILE *out = open_output(program, VPT_EXT, &abs_out_path);
+        pt_write_vertical(out, ptree->root);
+        fclose(out);
+
+        drop(string_free) string_t out_path;
+        path_slice_common(&out_path, to_slice(&abs_out_path), to_slice(&cwd));
+
+        dprintln("Vertical parse tree written to '%s'", out_path.data);
+    }
+}
+
 static void program_output_ast(program_t *program, program_node_t const *ast)
 {
     if (!(CONFIG.out_conf & OCONF_GEN_AST))
@@ -251,53 +291,60 @@ static void program_output_ast(program_t *program, program_node_t const *ast)
     dprintln("AST written to '%s'", out_path.data);
 }
 
-bool program_run(program_t *program)
+static bool program_pipeline(program_t *program, diag_ctx_t *dctx)
 {
-    __DEBUG = CONFIG.debug;
-
-    struct timespec start, end;
-    clock_gettime(CLOCK_MONOTONIC, &start);
-
     program_read_source(program);
 
-    drop(diag_ctx_free) diag_ctx_t dctx;
-    diag_ctx_new(&dctx,
+    diag_ctx_new(dctx,
                  as_slicen(program->file_path.data, program->file_path.len));
 
     // Lexical Analysis
     drop(lexer_free) lexer_t lexer;
-    lexer_new(&lexer, &dctx, to_slice(&program->file_path),
+    lexer_new(&lexer, dctx, to_slice(&program->file_path),
               to_slice(&program->src));
     lexer_analyze(&lexer);
 
+    // Symbol Table
     program_output_sym_table(program, &lexer);
 
-    // TODO: fix error cascade
-    // Syntactic Analysis, skipped after lexical errors since the parsers
-    // would only report them again as unexpected tokens.
-    bool ok = dctx.count[1] == 0;
-    if (ok)
-    {
-        drop(parser_free) parser_t parser;
-        parser_new(&parser, &lexer);
+    bool ok = dctx->count[1] == 0;
+    if (!ok)
+        return ok;
 
-        drop(program_node_free) program_node_t ast;
-        program_node_init(&ast);
+    // Syntactic Analysis
+    drop(parser_free) parser_t parser;
+    parser_new(&parser, &lexer);
 
-        ok = parser_parse(&parser, &ast);
-        program_output_derivation(program, parser.tree.root, false);
+    drop(program_node_free) program_node_t ast;
+    program_node_init(&ast);
 
-        if (ok)
-            program_output_ast(program, &ast);
+    ok = parser_parse(&parser, &ast);
 
-        // Semantic Analysis, on the AST of a program without syntax errors.
-        if (ok)
-        {
-            drop(sema_free) sema_t sema;
-            sema_new(&sema, &dctx);
-            ok = sema_analyze(&sema, &ast);
-        }
-    }
+    program_output_derivation(program, parser.tree.root, false);
+    program_output_pt(program, &parser.tree);
+    program_output_ast(program, &ast);
+
+    // Semantic Analysis
+    if (!ok)
+        return ok;
+
+    drop(sema_free) sema_t sema;
+    sema_new(&sema, dctx);
+    ok = sema_analyze(&sema, &ast);
+
+    return ok;
+}
+
+bool program_run(program_t *program)
+{
+    __DEBUG = CONFIG.debug;
+
+    drop(diag_ctx_free) diag_ctx_t dctx;
+
+    struct timespec start, end;
+    clock_gettime(CLOCK_MONOTONIC, &start);
+
+    bool ok = program_pipeline(program, &dctx);
 
     // Report the diagnostics
     cli_reporter_t reporter;

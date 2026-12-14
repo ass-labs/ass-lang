@@ -1,6 +1,2 @@
-wnum i = 0, j = 0
-while (i < 10) {
-    write("i:", i)
-    wnum j = 123
-    i += 1
-}
+wnum test = "HA" * 10
+wnum sample = +"Test"

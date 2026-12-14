@@ -13,3 +13,5 @@
 *.leftmost
 *.rightmost
 *.ast
+*.hpt
+*.vpt

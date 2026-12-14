@@ -225,14 +225,14 @@ static char const *NT_NAMES[N_NONTERMINALS] = {
     [NT_MUL_LIST - NT_BASE] = "<mul_list>",
 };
 
-char const *gsym_name(gsym_t sym)
+string_slice_t gsym_name(gsym_t sym)
 {
-    if (is_terminal(sym))
-        return token_kind_str_repr((token_kind_t)sym);
-
-    char const *name =
-        sym < ____nt_end ? NT_NAMES[sym - NT_BASE] : NULL;
-    return name != NULL ? name : "<?>";
+    char const *name = (is_terminal(sym))
+                           ? token_kind_str_repr((token_kind_t)sym)
+                       : sym < ____nt_end ? NT_NAMES[sym - NT_BASE]
+                                          : NULL;
+    name = name != NULL ? name : "<?>";
+    return as_slice(name);
 }
 
 void terminal_desc(char *buf, size_t n, gsym_t term)
@@ -258,6 +258,6 @@ void terminal_desc(char *buf, size_t n, gsym_t term)
             snprintf(buf, n, "end of file");
             break;
         default:
-            snprintf(buf, n, "`%s`", gsym_name(term));
+            snprintf(buf, n, "`" slice_fmt "`", use(gsym_name(term)));
     }
 }

@@ -106,7 +106,7 @@ extern production_t const PRODUCTIONS[];
 extern size_t const N_PRODUCTIONS;
 
 /// Name of a nonterminal (e.g. `"<add_expr>"`) or the spelling of a terminal.
-char const *gsym_name(gsym_t sym);
+string_slice_t gsym_name(gsym_t sym);
 
 /// Writes a human readable description of a terminal for error messages (e.g.
 /// `an identifier`, `` `while` ``) into `buf`.

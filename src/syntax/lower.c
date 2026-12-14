@@ -117,7 +117,8 @@ static expr_t *lower_expr(pt_node_t const *node)
             return lower_array_lit(node);
 
         default:
-            panic("unexpected %s in an expression", gsym_name(node->sym));
+            panic("unexpected " slice_fmt " in an expression",
+                  use(gsym_name(node->sym)));
     }
 }
 
@@ -276,7 +277,8 @@ static void lower_stmt(pt_node_t const *node, stmt_t *out)
             break;
 
         default:
-            panic("unexpected %s in a statement", gsym_name(stmt->sym));
+            panic("unexpected " slice_fmt " in a statement",
+                  use(gsym_name(stmt->sym)));
     }
 }
 
