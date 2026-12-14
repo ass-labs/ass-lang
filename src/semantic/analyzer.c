@@ -63,7 +63,6 @@ static void un_op_note(sema_t *sema, diag_t *diag, expr_t const *expr,
 
     vec_for_each(ty_id_t, ty, tys, {
         string_t *ty_str = vec_expand(string_t)(&ty_strs);
-        string_init_wcap(ty_str, 8);
         style_ty(sema, ty_str, *ty);
     });
 
