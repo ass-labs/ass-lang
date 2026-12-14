@@ -61,10 +61,8 @@ static void un_op_note(sema_t *sema, diag_t *diag, expr_t const *expr,
     drop(vec_free(string_t)) vec(string_t) ty_strs;
     vec_new(string_t)(&ty_strs, string_free, 2);
 
-    vec_for_each(ty_id_t, ty, tys, {
-        string_t *ty_str = vec_expand(string_t)(&ty_strs);
-        style_ty(sema, ty_str, *ty);
-    });
+    vec_for_each(ty_id_t, ty, tys,
+                 { style_ty(sema, vec_expand(string_t)(&ty_strs), *ty); });
 
     drop(string_free) string_t exp_tys;
     vec_list_enum(string_t)(&ty_strs, &exp_tys, "or");
@@ -97,16 +95,15 @@ static ty_id_t check_unary(sema_t *sema, expr_t const *expr)
                                     "unrecognized unary operation `" slice_fmt
                                     "` for `%s`.",
                                     use(unary->op.lexeme), op_ty.data);
-        un_op_note(sema, diag, expr, ty);
 
+        un_op_note(sema, diag, expr, ty);
         return sema->tctx.builtin_tys._error;
     }
 
     return candidate.result;
 }
 
-static void bin_op_note(sema_t *sema, diag_t *diag, expr_t const *expr,
-                        ty_id_t left_ty, ty_id_t right_ty)
+static void bin_op_note(sema_t *sema, diag_t *diag, expr_t const *expr)
 {
     assert(expr->kind == EXPR_BINARY, "expr must be binary");
     struct binary_expr_t const *binary = &expr->data.binary;
@@ -115,8 +112,6 @@ static void bin_op_note(sema_t *sema, diag_t *diag, expr_t const *expr,
         &sema->tctx.bin_ops, &binary->op.kind);
     if (bin_ops == NULL)
         return;
-
-    (void)diag, (void)left_ty, (void)right_ty;
 
     vec_for_each(bin_op_tys_t, op, (*bin_ops), {
         drop(string_free) string_t result;
@@ -180,8 +175,8 @@ static ty_id_t check_binary(sema_t *sema, expr_t const *expr)
             sema->dctx, DIAG_ERROR, expr->span,
             "unrecognized operation `" slice_fmt "` between `%s` and `%s`.",
             use(binary->op.lexeme), left_ty.data, right_ty.data);
-        bin_op_note(sema, diag, expr, l_ty, r_ty);
 
+        bin_op_note(sema, diag, expr);
         return sema->tctx.builtin_tys._error;
     }
 
