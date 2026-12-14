@@ -71,9 +71,8 @@ static void un_op_note(sema_t *sema, diag_t *diag, expr_t const *expr,
     vec_list_enum(string_t)(&ty_strs, &exp_tys, "or");
 
     diag_note(diag, DIAG_DET_HELP, unary->operand->span,
-              "`" slice_fmt "` expects %s%s%s operand.", use(unary->op.lexeme),
-              tys.len == 1 ? ty_ctx_ty_article(&sema->tctx, tys.data[0]) : "",
-              tys.len == 1 ? " " : "", exp_tys.data);
+              "`" slice_fmt "` expects %s %s operand.", use(unary->op.lexeme),
+              ty_ctx_ty_article(&sema->tctx, tys.data[0]), exp_tys.data);
 }
 
 static ty_id_t check_unary(sema_t *sema, expr_t const *expr)
